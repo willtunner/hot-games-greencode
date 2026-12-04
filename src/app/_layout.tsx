@@ -1,18 +1,18 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+// src/app/_layout.tsx
+import { Stack } from 'expo-router';
+import { View } from 'react-native';
+import { BotaoVoltar } from '../components/ui/BotaoVoltar';
+import { ConviteGlobal } from '../components/convites/ConviteGlobal';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
-
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function RootLayout() {
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <>
+      <View style={{ flex: 1, backgroundColor: '#121212' }}>
+        <BotaoVoltar />
+        <Stack screenOptions={{ headerShown: false }} />
+      </View>
+      {/* Fica fora do Stack: o convite de partida aparece em qualquer tela */}
+      <ConviteGlobal />
+    </>
   );
 }

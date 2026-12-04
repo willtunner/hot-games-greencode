@@ -1,225 +1,318 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { 
-  StyleSheet, 
-  Text, 
-  View, 
-  TouchableOpacity, 
-  Image, 
-  Dimensions, 
-  Platform 
-} from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import React, { useState, useCallback, useRef } from 'react';
+import { useRouter, useFocusEffect } from "expo-router";
+import {
+  SafeAreaView, StyleSheet, Text, View, TouchableOpacity, Modal,
+  Alert, Image, ScrollView, TextInput, Platform
+} from "react-native";
+import { escolherDaGaleria } from '../services/imagemGaleria';
+import { BotaoMenu } from "../components/ui/BotaoMenu";
+import { OnlineBadge } from "../components/ui/OnlineBadge";
+import { AuthService } from '../services/AuthService';
+import { ProfileService, Perfil } from '../services/ProfileService';
+import { useAmizades } from '../hooks/useAmizades';
+import { AmigosSection } from '../components/amigos/AmigosSection';
 
-// Simulação de imagem de exemplo (substitua pelo require da sua imagem local)
-// Se estiver usando uma URL remota, use { uri: 'https://...' }
-const imagemExemploPosse = require('../../assets/exemplo-posse.png');
+export default function Index() {
+  const router = useRouter();
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [perfil, setPerfil] = useState<Perfil | null>(null);
+  const [emailUsuario, setEmailUsuario] = useState('');
+  const [userId, setUserId] = useState<string | null>(null);
+  const [modalVisible, setModalVisible] = useState(false);
 
-export default function App() {
-  const [telaAtual, setTelaAtual] = useState('home'); // 'home' ou 'camera'
-  const [permission, requestPermission] = useCameraPermissions();
-  const cameraRef = useRef(null);
+  // Estados de Edição
+  const [isEditando, setIsEditando] = useState(false);
+  const [editNome, setEditNome] = useState('');
+  const [editNickname, setEditNickname] = useState('');
+  const [editIdade, setEditIdade] = useState('');
+  const [uploading, setUploading] = useState(false);
 
-  // Verifica permissões ao entrar na tela da câmera
-  useEffect(() => {
-    if (telaAtual === 'camera' && permission && !permission.granted) {
-      requestPermission();
+  // Ref para o input de arquivo (Web)
+  const fileInputRef = useRef<any>(null);
+
+  // Amizades: fica ouvindo em tempo real enquanto o usuário estiver logado
+  const amizades = useAmizades(userId);
+  const { recarregar } = amizades;
+  const totalPedidos = amizades.recebidos.length;
+
+  // Roda toda vez que a tela ganha foco (inclusive ao voltar do login)
+  useFocusEffect(
+    useCallback(() => {
+      const checkLogin = async () => {
+        const user = await AuthService.obterUsuarioAtual();
+        setIsLoggedIn(!!user);
+        setUserId(user?.id ?? null);
+        setEmailUsuario(user?.email || '');
+        setPerfil(user ? await ProfileService.obterPerfilCompleto(user.id) : null);
+      };
+      checkLogin();
+      recarregar();
+    }, [recarregar])
+  );
+
+  const handleCasalClick = () => {
+    if (!isLoggedIn) {
+      Alert.alert("Atenção", "Você precisa estar logado para jogar.", [
+        { text: "Fazer Login", onPress: () => router.push("/online/login") }
+      ]);
+      return;
     }
-  }, [telaAtual, permission]);
-
-  // Função para voltar para Home
-  const voltarParaHome = () => {
-    setTelaAtual('home');
+    router.push("/casal/tipo");
   };
 
-  // Tela Home
-  if (telaAtual === 'home') {
-    return (
-      <View style={styles.containerHome}>
-        <Text style={styles.titulo}>App de Posse</Text>
-        <TouchableOpacity 
-          style={styles.botaoAbrirCamera} 
-          onPress={() => setTelaAtual('camera')}
-        >
-          <Text style={styles.textoBotao}>Abrir Câmera</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  const abrirGrupo = (formato: 'casais') => {
+    if (isLoggedIn) router.push({ pathname: '/grupo', params: { formato } });
+    else router.push('/online/login');
+  };
 
-  // Tela da Câmera
-  
-  // 1. Caso as permissões ainda estejam carregando
-  if (!permission) {
-    return (
-      <View style={styles.containerCamera}>
-        <Text style={styles.textoPermissao}>Carregando permissões...</Text>
-      </View>
-    );
-  }
+  const handleOnlineClick = () => {
+    if (isLoggedIn) {
+      recarregar();
+      setModalVisible(true);
+    } else {
+      router.push("/online/login");
+    }
+  };
 
-  // 2. Caso a permissão não tenha sido concedida
-  if (!permission.granted) {
-    return (
-      <View style={styles.containerCamera}>
-        <Text style={styles.textoPermissao}>
-          Precisamos de acesso à câmera para continuar.
-        </Text>
-        <TouchableOpacity style={styles.botaoPermissao} onPress={requestPermission}>
-          <Text style={styles.textoBotao}>Conceder Permissão</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.botaoPermissao, { backgroundColor: '#666', marginTop: 10 }]} onPress={voltarParaHome}>
-          <Text style={styles.textoBotao}>Voltar</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  const handleLogout = async () => {
+    try {
+      await AuthService.logout();
+      setModalVisible(false);
+      setIsLoggedIn(false);
+      setUserId(null);
+      setPerfil(null);
+      setEmailUsuario('');
+    } catch (error: any) {
+      Alert.alert("Erro", error.message);
+    }
+  };
 
-  // 3. Tela da Câmera Ativa
+  // --- Lógica de Edição ---
+  const iniciarEdicao = () => {
+    if (perfil) {
+      setEditNome(perfil.nome || '');
+      setEditNickname(perfil.nickname || '');
+      setEditIdade(String(perfil.idade || ''));
+      setIsEditando(true);
+    }
+  };
+
+  const salvarEdicao = async () => {
+    if (!perfil) return;
+    if (!(Number(editIdade) >= 18)) {
+      if (Platform.OS === 'web') window.alert('É preciso ter 18 anos ou mais.');
+      else Alert.alert("Atenção", "É preciso ter 18 anos ou mais.");
+      return;
+    }
+    try {
+      await ProfileService.atualizarPerfil(perfil.id, {
+        nome: editNome,
+        nickname: editNickname,
+        idade: Number(editIdade)
+      });
+      const novoPerfil = await ProfileService.obterPerfilCompleto(perfil.id);
+      setPerfil(novoPerfil);
+      setIsEditando(false);
+      Alert.alert("Sucesso", "Perfil atualizado!");
+    } catch (error: any) {
+      Alert.alert("Erro", error.message);
+    }
+  };
+
+  // --- Lógica de Upload de Avatar ---
+  const handleAvatarClick = () => {
+    if (Platform.OS === 'web') {
+      fileInputRef.current?.click();
+    } else {
+      selecionarImagemMobile();
+    }
+  };
+
+  const handleFileChange = async (event: any) => {
+    const file = event.target.files[0];
+    if (!file || !perfil) return;
+
+    const fileExt = file.name.split('.').pop() || 'jpg';
+    processarUpload(file, fileExt);
+  };
+
+  const selecionarImagemMobile = async () => {
+    try {
+      const imagem = await escolherDaGaleria({ aspect: [1, 1] });
+      if (imagem) await processarUpload(imagem.bytes, imagem.ext);
+    } catch (error: any) {
+      Alert.alert("Erro", error.message);
+    }
+  };
+
+  const processarUpload = async (fileBody: any, fileExt: string) => {
+    if (!perfil) return;
+    try {
+      setUploading(true);
+
+      // Faz o upload do ArrayBuffer
+      const url = await ProfileService.uploadAvatar(perfil.id, fileBody, fileExt);
+
+      // Salva a URL no banco
+      await ProfileService.atualizarPerfil(perfil.id, { avatar_url: url });
+
+      // Atualiza o estado forçando a re-renderização
+      setPerfil((prev) => prev ? { ...prev, avatar_url: url } : null);
+
+      Alert.alert("Sucesso", "Foto atualizada!");
+    } catch (error: any) {
+      Alert.alert("Erro", error.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+
+
+  // Imagens Padrão baseadas no gênero
+  const getImagemPadrao = (genero: string) => {
+    return genero === 'homem'
+      ? 'https://cdn-icons-png.flaticon.com/512/4322/4322991.png' // Azul
+      : 'https://cdn-icons-png.flaticon.com/512/4322/4322990.png'; // Rosa
+  };
+
   return (
-    <View style={styles.containerCamera}>
-      <CameraView 
-        style={styles.camera} 
-        facing="back" // ou "front" se preferir
-        ref={cameraRef}
-      >
-        {/* OVERLAY: Imagem de exemplo no canto superior direito */}
-        <View style={styles.overlayContainer}>
-          <View style={styles.overlayBorda}>
-            <Image 
-              source={imagemExemploPosse} 
-              style={styles.imagemExemplo} 
-              resizeMode="contain"
-            />
-          </View>
-          <Text style={styles.overlayTexto}>Exemplo</Text>
+    <SafeAreaView style={styles.container}>
+      <Text style={styles.titulo}>Jogo de Casais</Text>
+      <View style={styles.menu}>
+        <BotaoMenu titulo="Casal" onPress={handleCasalClick} />
+        <BotaoMenu titulo="Trio" onPress={() => isLoggedIn ? router.push('/trio/tipo') : router.push('/online/login')} />
+        <BotaoMenu titulo="Casais" onPress={() => abrirGrupo('casais')} />
+
+        <View style={styles.onlineButtonWrapper}>
+          <BotaoMenu titulo={isLoggedIn ? "Meu Perfil" : "Online"} onPress={handleOnlineClick} />
+          {isLoggedIn && <OnlineBadge />}
+          {totalPedidos > 0 && (
+            <View style={styles.badgePedidos}>
+              <Text style={styles.txtBtn}>{totalPedidos}</Text>
+            </View>
+          )}
         </View>
-        
-        {/* Botão para voltar (opcional, sobreposto) */}
-        <TouchableOpacity style={styles.botaoVoltar} onPress={voltarParaHome}>
-          <Text style={styles.textoBotaoVoltar}>X</Text>
-        </TouchableOpacity>
-      </CameraView>
-    </View>
+
+        <BotaoMenu
+          titulo="Games"
+          onPress={() => router.push(isLoggedIn ? "/games" : "/online/login")}
+        />
+
+        <BotaoMenu titulo="Configurações" onPress={() => { }} />
+        <BotaoMenu titulo="Admin" onPress={() => router.push("/admin")} />
+      </View>
+
+      {/* MODAL DE PERFIL E AMIGOS */}
+      <Modal visible={modalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <Text style={styles.modalTitulo}>Meu Perfil</Text>
+
+              {perfil && (
+                <View style={styles.perfilCard}>
+                  <TouchableOpacity onPress={handleAvatarClick} style={styles.avatarContainer} disabled={uploading}>
+                    <Image
+                      source={{
+                        uri: perfil.avatar_url
+                          ? `${perfil.avatar_url}?t=${new Date().getTime()}` // Força o cache a atualizar
+                          : getImagemPadrao(perfil.genero)
+                      }}
+                      style={styles.avatar}
+                    />
+                    <Text style={styles.avatarHint}>{uploading ? 'Enviando...' : 'Mudar Foto'}</Text>
+                    {/* Input escondido para Web */}
+                    {Platform.OS === 'web' && (
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        onChange={handleFileChange}
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                      />
+                    )}
+                  </TouchableOpacity>
+
+                  {isEditando ? (
+                    <View style={styles.editForm}>
+                      <TextInput style={styles.input} value={editNome} onChangeText={setEditNome} placeholder="Nome" placeholderTextColor="#999" />
+                      <TextInput style={styles.input} value={editNickname} onChangeText={setEditNickname} placeholder="Nickname" placeholderTextColor="#999" />
+                      <TextInput style={styles.input} value={editIdade} onChangeText={setEditIdade} placeholder="Idade" keyboardType="numeric" placeholderTextColor="#999" />
+                      <TouchableOpacity style={styles.btnSalvar} onPress={salvarEdicao}>
+                        <Text style={styles.txtBtn}>Salvar</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.btnCancelarEdit} onPress={() => setIsEditando(false)}>
+                        <Text style={styles.txtCancelar}>Cancelar</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <View style={styles.infoContainer}>
+                      <Text style={styles.infoText}><Text style={styles.infoLabel}>Nome:</Text> {perfil.nome}</Text>
+                      <Text style={styles.emailText}>{emailUsuario}</Text>
+                      <Text style={styles.infoText}><Text style={styles.infoLabel}>Nickname:</Text> {perfil.nickname}</Text>
+                      <Text style={styles.infoText}><Text style={styles.infoLabel}>Idade:</Text> {perfil.idade}</Text>
+                      <Text style={styles.infoText}><Text style={styles.infoLabel}>Gênero:</Text> {perfil.genero}</Text>
+                      <TouchableOpacity style={styles.btnEditar} onPress={iniciarEdicao}>
+                        <Text style={styles.txtBtn}>Editar Perfil</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* PEDIDOS, BUSCA E LISTA DE AMIGOS */}
+              {userId && <AmigosSection userId={userId} amizades={amizades} />}
+
+              <TouchableOpacity style={styles.btnLogout} onPress={handleLogout}>
+                <Text style={styles.textoBotao}>Sair da Conta</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.btnFechar} onPress={() => setModalVisible(false)}>
+                <Text style={styles.textoFechar}>Fechar</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
-// --- ESTILOS RESPONSIVOS ---
-// Usamos Dimensions para ajustar tamanhos em diferentes telas (celular vs web/tablet)
-const { width: larguraTela } = Dimensions.get('window');
-// Define um tamanho base para a imagem de exemplo (ex: 15% da largura, com limites)
-const tamanhoOverlay = Math.min(Math.max(larguraTela * 0.2, 60), 150); 
-
 const styles = StyleSheet.create({
-  // --- Home ---
-  containerHome: {
-    flex: 1,
-    backgroundColor: '#f5f5f5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  titulo: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    marginBottom: 40,
-    color: '#333',
-    textAlign: 'center',
-  },
-  botaoAbrirCamera: {
-    backgroundColor: '#007AFF',
-    paddingVertical: 16,
-    paddingHorizontal: 40,
-    borderRadius: 30,
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    // Largura máxima para web
-    maxWidth: 400,
-    width: '80%',
-  },
-  textoBotao: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
+  container: { flex: 1, backgroundColor: "#121212", padding: 20, justifyContent: "center" },
+  titulo: { fontSize: 32, color: "#fff", fontWeight: "bold", textAlign: "center", marginBottom: 40 },
+  menu: { width: "100%", maxWidth: 400, alignSelf: "center" },
 
-  // --- Câmera ---
-  containerCamera: {
-    flex: 1,
-    backgroundColor: '#000',
-    justifyContent: 'center',
-  },
-  camera: {
-    flex: 1,
-    width: '100%',
-  },
-  textoPermissao: {
-    color: '#fff',
-    textAlign: 'center',
-    fontSize: 16,
-    marginBottom: 20,
-    paddingHorizontal: 20,
-  },
-  botaoPermissao: {
-    backgroundColor: '#007AFF',
-    padding: 15,
-    borderRadius: 10,
-    alignSelf: 'center',
-    width: '80%',
-    maxWidth: 300,
-  },
+  onlineButtonWrapper: { position: 'relative', width: '100%', marginBottom: 15 },
 
-  // --- Overlay (Imagem de Exemplo) ---
-  overlayContainer: {
-    position: 'absolute',
-    top: Platform.OS === 'ios' ? 50 : 30, // Ajuste para não sobrepor a status bar
-    right: 20,
-    alignItems: 'center',
-    zIndex: 10,
-  },
-  overlayBorda: {
-    borderWidth: 2,
-    borderColor: '#fff',
-    borderRadius: 8,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    // Tamanho responsivo calculado acima
-    width: tamanhoOverlay,
-    height: tamanhoOverlay,
-  },
-  imagemExemplo: {
-    width: '100%',
-    height: '100%',
-  },
-  overlayTexto: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: 'bold',
-    marginTop: 4,
-    textShadowColor: 'rgba(0, 0, 0, 0.75)',
-    textShadowOffset: { width: -1, height: 1 },
-    textShadowRadius: 5,
-  },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center' },
+  modalContent: { backgroundColor: '#1E1E1E', padding: 20, borderRadius: 12, width: '90%', maxWidth: 450, maxHeight: '85%' },
+  modalTitulo: { color: '#fff', fontSize: 24, fontWeight: 'bold', marginBottom: 20, textAlign: 'center' },
 
-  // --- Botão Voltar (X) ---
-  botaoVoltar: {
-    position: 'absolute',
-    top: Platform.OS === 'ios' ? 50 : 30,
-    left: 20,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 10,
-  },
-  textoBotaoVoltar: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
+  perfilCard: { backgroundColor: '#2A2A2A', padding: 15, borderRadius: 12, marginBottom: 20, alignItems: 'center' },
+  avatarContainer: { alignItems: 'center', marginBottom: 15 },
+  avatar: { width: 100, height: 100, borderRadius: 50, borderWidth: 2, borderColor: '#e91e63' },
+  avatarHint: { color: '#e91e63', fontSize: 12, marginTop: 5, fontWeight: 'bold' },
+
+  infoContainer: { width: '100%', alignItems: 'center' },
+  infoText: { color: '#fff', fontSize: 16, marginBottom: 5 },
+  infoLabel: { fontWeight: 'bold', color: '#e91e63' },
+  emailText: { color: '#888', fontSize: 12, marginBottom: 10 },
+
+  editForm: { width: '100%', gap: 10 },
+  input: { backgroundColor: '#121212', color: '#fff', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#333' },
+
+  btnEditar: { backgroundColor: '#4CAF50', padding: 10, borderRadius: 8, marginTop: 10, width: '100%', alignItems: 'center' },
+  btnSalvar: { backgroundColor: '#4CAF50', padding: 10, borderRadius: 8, alignItems: 'center' },
+  btnCancelarEdit: { padding: 10, alignItems: 'center' },
+
+  btnLogout: { backgroundColor: '#e91e63', padding: 15, borderRadius: 8, alignItems: 'center', marginTop: 20 },
+  btnFechar: { padding: 15, alignItems: 'center' },
+
+  textoBotao: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  textoFechar: { color: '#aaa', fontSize: 16 },
+  txtBtn: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  txtCancelar: { color: '#aaa', fontSize: 14 },
+  badgePedidos: { position: 'absolute', top: -8, left: -8, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: '#ff9800', alignItems: 'center', justifyContent: 'center', zIndex: 10, elevation: 10 },
 });
