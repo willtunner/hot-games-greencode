@@ -21,6 +21,9 @@ interface EmojiNaFoto { id: number; emoji: string; x: number; y: number; tam: nu
 
 const EMOJIS = ['😈', '🔥', '💋', '🍑', '🍆', '💦', '😍', '🙈', '❤️', '🖤', '⭐', '🍒', '👅', '😏', '🌶️', '🎉'];
 const LARGURA_FINAL = 1600; // pixels da foto final com emojis
+// Fonte do emoji em relação à caixa dele. O desenho do emoji é mais alto que a fonte
+// (principalmente no Android), então sobra espaço para ele aparecer inteiro.
+const FONTE_EMOJI = 0.62;
 
 const comoUri = (uri: string) =>
   uri.startsWith('data:') || uri.includes('://') || uri.startsWith('/') ? uri : `data:image/jpeg;base64,${uri}`;
@@ -45,7 +48,7 @@ const montarNoNavegador = (foto: Foto, emojis: EmojiNaFoto[]) =>
       ctx.textBaseline = 'middle';
       for (const e of emojis) {
         const tamanho = e.tam * largura;
-        ctx.font = `${tamanho * 0.8}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+        ctx.font = `${tamanho * FONTE_EMOJI}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
         ctx.fillText(e.emoji, e.x * largura, e.y * altura);
       }
       resolve(canvas.toDataURL('image/jpeg', 0.92));
@@ -90,7 +93,9 @@ function EmojiArrastavel({ item, largura, altura, selecionado, onSelecionar, onM
         selecionado && styles.emojiSelecionado,
       ]}
     >
-      <Text style={{ fontSize: tamanho * 0.8, lineHeight: tamanho }} selectable={false}>{item.emoji}</Text>
+      <Text style={[styles.emojiTexto, { fontSize: tamanho * FONTE_EMOJI }]} allowFontScaling={false} selectable={false}>
+        {item.emoji}
+      </Text>
     </View>
   );
 }
@@ -185,13 +190,13 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
   // --- Emojis ---
   const adicionarEmoji = (emoji: string) => {
     const id = proximoId.current++;
-    setEmojis(lista => [...lista, { id, emoji, x: 0.5, y: 0.5, tam: 0.18 }]);
+    setEmojis(lista => [...lista, { id, emoji, x: 0.5, y: 0.5, tam: 0.24 }]);
     setSelecionado(id);
   };
   const moverEmoji = (id: number, x: number, y: number) =>
     setEmojis(lista => lista.map(e => (e.id === id ? { ...e, x, y } : e)));
   const redimensionar = (fator: number) =>
-    setEmojis(lista => lista.map(e => (e.id === selecionado ? { ...e, tam: Math.min(0.6, Math.max(0.06, e.tam * fator)) } : e)));
+    setEmojis(lista => lista.map(e => (e.id === selecionado ? { ...e, tam: Math.min(0.8, Math.max(0.08, e.tam * fator)) } : e)));
   const removerEmoji = () => {
     setEmojis(lista => lista.filter(e => e.id !== selecionado));
     setSelecionado(null);
@@ -450,7 +455,8 @@ const styles = StyleSheet.create({
 
   // Editor
   areaFoto: { flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 56 },
-  emojiCaixa: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  emojiCaixa: { position: 'absolute', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  emojiTexto: { textAlign: 'center', textAlignVertical: 'center', includeFontPadding: false },
   emojiSelecionado: { borderWidth: 1.5, borderColor: '#fff', borderStyle: 'dashed', borderRadius: 8 },
   painel: { backgroundColor: '#121212', paddingTop: 10 },
   ferramentas: { flexDirection: 'row', justifyContent: 'center', gap: 8, paddingHorizontal: 10 },
