@@ -21,6 +21,7 @@ export interface HotGame {
   imagem_ele?: string | null; // foto de exemplo de pose para ele
   imagem_ela?: string | null; // foto de exemplo de pose para ela
   solicitar_camera?: boolean; // quem responde precisa tirar uma foto
+  solicitar_chat?: boolean; // quem responde precisa escrever uma mensagem para o parceiro
   created_at?: string;
 }
 

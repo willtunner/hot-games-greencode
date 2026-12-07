@@ -14,7 +14,9 @@ export interface Midia {
   titulo: string;
   papeis: Papel[];
   pontos: number;
-  caminho: string;
+  tipo: 'foto' | 'texto';
+  caminho: string | null; // foto: caminho no bucket
+  texto: string | null; // mensagem do desafio
   created_at: string;
   url: string | null; // link temporário para ver a foto (bucket privado)
 }
@@ -51,7 +53,24 @@ export const comprimirFoto = async (uri: string, larguraOriginal: number): Promi
   throw new Error('Não foi possível reduzir a foto para menos de 2 MB.');
 };
 
+// Gera links temporários só para as fotos (mensagens não têm arquivo)
+const comLinks = async (midias: Omit<Midia, 'url'>[]): Promise<Midia[]> => {
+  const caminhos = midias.map(m => m.caminho).filter((c): c is string => !!c);
+  let urlDe = new Map<string | null, string>();
+  if (caminhos.length) {
+    const { data: links } = await supabase.storage.from(BUCKET).createSignedUrls(caminhos, 60 * 60);
+    urlDe = new Map((links || []).map(l => [l.path, l.signedUrl]));
+  }
+  return midias.map(m => ({ ...m, tipo: m.tipo ?? 'foto', url: m.caminho ? urlDe.get(m.caminho) ?? null : null }));
+};
+
 export const MidiaService = {
+  // Envia a mensagem do desafio atual e registra no histórico da partida
+  enviarTextoDesafio: async (salaId: string, texto: string) => {
+    const { error } = await supabase.rpc('partida_registrar_texto', { p_sala: salaId, p_texto: texto });
+    if (error) throw new Error(error.message);
+  },
+
   // Envia a foto do desafio atual e registra no histórico da partida
   enviarFotoDesafio: async (salaId: string, userId: string, bytes: ArrayBuffer) => {
     const caminho = `${salaId}/${userId}/${Date.now()}.jpg`;
@@ -81,12 +100,7 @@ export const MidiaService = {
     const lista = (data || []) as Omit<Midia, 'url'>[];
     const novas = lista.filter(m => !conhecidas.has(m.id)).reverse(); // da mais antiga para a mais nova
     if (!novas.length) return { ids: lista.map(m => m.id), novas: [] };
-
-    const { data: links } = await supabase.storage
-      .from(BUCKET)
-      .createSignedUrls(novas.map(m => m.caminho), 60 * 60);
-    const urlDe = new Map((links || []).map(l => [l.path, l.signedUrl]));
-    return { ids: lista.map(m => m.id), novas: novas.map(m => ({ ...m, url: urlDe.get(m.caminho) ?? null })) };
+    return { ids: lista.map(m => m.id), novas: await comLinks(novas) };
   },
 
   // Fotos da partida, da mais nova para a mais antiga, com links válidos por 1 hora
@@ -99,11 +113,6 @@ export const MidiaService = {
     if (error) throw new Error(error.message);
     const midias = (data || []) as Omit<Midia, 'url'>[];
     if (!midias.length) return [];
-
-    const { data: links } = await supabase.storage
-      .from(BUCKET)
-      .createSignedUrls(midias.map(m => m.caminho), 60 * 60);
-    const urlDe = new Map((links || []).map(l => [l.path, l.signedUrl]));
-    return midias.map(m => ({ ...m, url: urlDe.get(m.caminho) ?? null }));
+    return comLinks(midias);
   },
 };

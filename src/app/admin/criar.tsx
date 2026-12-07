@@ -26,6 +26,7 @@ export default function CriarEditarGame() {
   const [imagemEle, setImagemEle] = useState<string | null>(null);
   const [imagemEla, setImagemEla] = useState<string | null>(null);
   const [solicitarCamera, setSolicitarCamera] = useState(false);
+  const [solicitarChat, setSolicitarChat] = useState(false);
   const [uploading, setUploading] = useState<Destino | null>(null);
 
   // Quem ganha os pontos define quais fotos de pose aparecem
@@ -51,9 +52,11 @@ export default function CriarEditarGame() {
     formato,
     papeis: papeis.slice(0, VAGAS[formato]),
     pontuam: pontuam.filter(n => n <= VAGAS[formato]),
-    imagem_ele: precisaEle ? imagemEle : null,
-    imagem_ela: precisaEla ? imagemEla : null,
+    // Fotos de pose só valem para desafios com câmera
+    imagem_ele: solicitarCamera && precisaEle ? imagemEle : null,
+    imagem_ela: solicitarCamera && precisaEla ? imagemEla : null,
     solicitar_camera: solicitarCamera,
+    solicitar_chat: solicitarChat,
   });
 
   useEffect(() => {
@@ -75,6 +78,7 @@ export default function CriarEditarGame() {
           setImagemEle(game.imagem_ele ?? null);
           setImagemEla(game.imagem_ela ?? null);
           setSolicitarCamera(!!game.solicitar_camera);
+          setSolicitarChat(!!game.solicitar_chat);
         }
       } else {
         const rascunho = await GameService.obterRascunho();
@@ -92,6 +96,7 @@ export default function CriarEditarGame() {
           setImagemEle(rascunho.imagem_ele ?? null);
           setImagemEla(rascunho.imagem_ela ?? null);
           setSolicitarCamera(!!rascunho.solicitar_camera);
+          setSolicitarChat(!!rascunho.solicitar_chat);
         }
       }
     };
@@ -198,7 +203,8 @@ export default function CriarEditarGame() {
 
   const salvar = async () => {
     if (!titulo || !descricao) {
-      Alert.alert("Atenção", "Preencha pelo menos o título e a descrição.");
+      if (Platform.OS === 'web') window.alert("Preencha pelo menos o título e a descrição.");
+      else Alert.alert("Atenção", "Preencha pelo menos o título e a descrição.");
       return;
     }
 
@@ -235,7 +241,9 @@ export default function CriarEditarGame() {
       }
       router.replace('/admin/dashboard');
     } catch (error: any) {
-      Alert.alert("Erro", error.message);
+      // Na web o Alert.alert não aparece: usa o alerta do navegador
+      if (Platform.OS === 'web') window.alert(`Erro ao salvar: ${error.message}`);
+      else Alert.alert("Erro", error.message);
     }
   };
 
@@ -301,36 +309,48 @@ export default function CriarEditarGame() {
           })}
         </View>
 
-        {/* Foto de exemplo de pose para cada pessoa marcada acima */}
-        {precisaEle && (
+        <View style={styles.linhaOpcoes}>
+          <TouchableOpacity
+            style={[styles.checkCamera, styles.flex1, solicitarCamera && styles.nivelAtivo]}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: solicitarCamera }}
+            onPress={() => setSolicitarCamera(v => !v)}
+          >
+            <Text style={[styles.nivelTxt, solicitarCamera && styles.nivelTxtAtivo]}>
+              {solicitarCamera ? '☑' : '☐'} 📷 Solicitar câmera
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.checkCamera, styles.flex1, solicitarChat && styles.nivelAtivo]}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: solicitarChat }}
+            onPress={() => setSolicitarChat(v => !v)}
+          >
+            <Text style={[styles.nivelTxt, solicitarChat && styles.nivelTxtAtivo]}>
+              {solicitarChat ? '☑' : '☐'} 💬 Solicitar chat
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.dica}>
+          Câmera: quem precisa aceitar tira uma foto (com a foto de exemplo no canto) e envia. Chat: quem precisa aceitar escreve uma mensagem para o parceiro ler. Com os dois marcados, primeiro a mensagem e depois a foto.
+        </Text>
+
+        {/* Foto de exemplo de pose: só para desafios com câmera, uma para cada pessoa marcada acima */}
+        {solicitarCamera && precisaEle && (
           <>
             <Text style={styles.label}>Foto de exemplo dele (pose)</Text>
             {campoImagem('ele', imagemEle, 'Selecionar foto dele')}
           </>
         )}
-        {precisaEla && (
+        {solicitarCamera && precisaEla && (
           <>
             <Text style={styles.label}>Foto de exemplo dela (pose)</Text>
             {campoImagem('ela', imagemEla, 'Selecionar foto dela')}
           </>
         )}
-        {!precisaEle && !precisaEla && (
+        {solicitarCamera && !precisaEle && !precisaEla && (
           <Text style={styles.dica}>Marque acima quem ganha os pontos para adicionar a foto de exemplo dele ou dela.</Text>
         )}
-
-        <TouchableOpacity
-          style={[styles.checkCamera, solicitarCamera && styles.nivelAtivo]}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: solicitarCamera }}
-          onPress={() => setSolicitarCamera(v => !v)}
-        >
-          <Text style={[styles.nivelTxt, solicitarCamera && styles.nivelTxtAtivo]}>
-            {solicitarCamera ? '☑' : '☐'} 📷 Solicitar câmera
-          </Text>
-        </TouchableOpacity>
-        <Text style={styles.dica}>
-          Quem precisa aceitar o desafio tira uma foto, com a foto de exemplo no canto da câmera, e envia para completar.
-        </Text>
 
         <Text style={styles.label}>Imagem do card (opcional)</Text>
         {campoImagem('card', imagemUrl, 'Selecionar Imagem')}
@@ -489,6 +509,8 @@ const styles = StyleSheet.create({
   nivelTxtAtivo: { color: '#fff' },
   tag: { color: '#fff', fontWeight: 'bold', width: 40, alignSelf: 'center' },
   dica: { color: '#888', fontSize: 12, marginBottom: 12 },
+  linhaOpcoes: { flexDirection: 'row', gap: 10 },
+  flex1: { flex: 1 },
   checkCamera: {
     backgroundColor: '#1E1E1E',
     padding: 12,

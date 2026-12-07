@@ -160,7 +160,24 @@ export default function AdminDashboard() {
       activeOpacity={0.7}
     >
       <View style={styles.cardHeader}>
-        <Text style={styles.cardTitulo}>{item.titulo}</Text>
+        <View style={styles.tituloLinha}>
+          <Text style={styles.cardTitulo}>{item.titulo}</Text>
+          {/* Ícones dos desafios que pedem foto e/ou mensagem */}
+          {(item.solicitar_camera || item.solicitar_chat) && (
+            <View style={styles.icones}>
+              {item.solicitar_camera && (
+                <View style={[styles.icone, styles.iconeCamera]} accessibilityLabel="Pede foto">
+                  <Text style={styles.iconeTxt}>📷</Text>
+                </View>
+              )}
+              {item.solicitar_chat && (
+                <View style={[styles.icone, styles.iconeChat]} accessibilityLabel="Pede mensagem">
+                  <Text style={styles.iconeTxt}>💬</Text>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
         {item.imagem && (
           <Image source={{ uri: item.imagem }} style={styles.cardThumb} />
         )}
@@ -344,7 +361,13 @@ const styles = StyleSheet.create({
   // Estilos do Card na Lista
   card: { backgroundColor: '#1E1E1E', padding: 15, borderRadius: 12, marginBottom: 15, borderWidth: 1, borderColor: '#333' },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 5 },
-  cardTitulo: { fontSize: 18, color: '#fff', fontWeight: 'bold', flex: 1, marginRight: 10 },
+  tituloLinha: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginRight: 10 },
+  cardTitulo: { fontSize: 18, color: '#fff', fontWeight: 'bold', flexShrink: 1 },
+  icones: { flexDirection: 'row', gap: 6 },
+  icone: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  iconeCamera: { backgroundColor: '#e91e63' },
+  iconeChat: { backgroundColor: '#7c4dff' },
+  iconeTxt: { fontSize: 15 },
   cardThumb: { width: 50, height: 50, borderRadius: 8 },
   cardDesc: { color: '#ccc', marginVertical: 5 },
   cardNivel: { color: '#e91e63', fontSize: 12, fontWeight: 'bold' },

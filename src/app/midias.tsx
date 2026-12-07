@@ -53,19 +53,25 @@ export default function Midias() {
         keyExtractor={m => m.id}
         contentContainerStyle={styles.lista}
         refreshControl={<RefreshControl refreshing={carregando} onRefresh={carregar} tintColor="#e91e63" />}
-        ListEmptyComponent={<Text style={styles.vazio}>Nenhuma foto tirada nesta partida ainda.</Text>}
+        ListEmptyComponent={<Text style={styles.vazio}>Nenhuma foto ou mensagem nesta partida ainda.</Text>}
         renderItem={({ item }) => (
-          <TouchableOpacity style={styles.item} onPress={() => item.url && setAberta(item)} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={styles.item}
+            onPress={() => (item.tipo === 'texto' || item.url) && setAberta(item)}
+            activeOpacity={0.7}
+          >
             <View style={styles.textoItem}>
               <Text style={styles.linha}>
                 <Text style={styles.nome}>{item.nickname || 'Alguém'}</Text>
-                {' completou desafio: '}
+                {item.tipo === 'texto' ? ' enviou a mensagem do desafio: ' : ' completou desafio: '}
                 <Text style={styles.desafio}>“{tituloDe(item)}”</Text>
                 {` - ${item.pontos} pontos`}
               </Text>
               <Text style={styles.data}>{new Date(item.created_at).toLocaleString('pt-BR')}</Text>
             </View>
-            {item.url ? (
+            {item.tipo === 'texto' ? (
+              <View style={[styles.miniatura, styles.iconeTexto]}><Text style={styles.iconeTextoTxt}>💬</Text></View>
+            ) : item.url ? (
               <Image source={{ uri: item.url }} style={styles.miniatura} />
             ) : (
               <View style={[styles.miniatura, styles.semFoto]}><Text style={styles.semFotoTxt}>?</Text></View>
@@ -78,7 +84,15 @@ export default function Midias() {
       <Modal visible={!!aberta} transparent animationType="fade" onRequestClose={() => setAberta(null)}>
         <TouchableWithoutFeedback onPress={() => setAberta(null)}>
           <View style={styles.overlay}>
-            {aberta?.url && <Image source={{ uri: aberta.url }} style={styles.fotoGrande} resizeMode="contain" />}
+            {aberta?.tipo === 'texto' ? (
+              <TouchableWithoutFeedback onPress={() => {}}>
+                <View style={styles.balao}>
+                  <Text style={styles.textoBalao}>{aberta.texto}</Text>
+                </View>
+              </TouchableWithoutFeedback>
+            ) : (
+              aberta?.url && <Image source={{ uri: aberta.url }} style={styles.fotoGrande} resizeMode="contain" />
+            )}
             {aberta && (
               <Text style={styles.legenda}>
                 {aberta.nickname || 'Alguém'} · “{tituloDe(aberta)}” · {aberta.pontos} pontos
@@ -98,6 +112,10 @@ const styles = StyleSheet.create({
   tela: { flex: 1, backgroundColor: '#121212', padding: 20, paddingTop: 60 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#121212' },
   titulo: { fontSize: 26, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 20 },
+  iconeTexto: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#7c4dff' },
+  iconeTextoTxt: { fontSize: 24 },
+  balao: { width: '100%', maxWidth: 560, backgroundColor: '#7c4dff', borderRadius: 16, borderBottomLeftRadius: 4, padding: 18 },
+  textoBalao: { color: '#fff', fontSize: 18, lineHeight: 26 },
   lista: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingBottom: 40 },
   item: {
     flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1E1E1E',

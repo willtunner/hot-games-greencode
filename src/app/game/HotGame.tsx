@@ -11,6 +11,7 @@ import { HeaderJogador } from '@/components/games/HeaderJogador';
 import { CardParceiro } from '@/components/games/CardParceiro';
 import { preencherTags } from '../../services/tags';
 import { CameraDesafio } from '@/components/games/CameraDesafio';
+import { ChatDesafio } from '@/components/games/ChatDesafio';
 import { Midia, MidiaService } from '../../services/MidiaService';
 
 export default function HotGame() {
@@ -25,6 +26,9 @@ export default function HotGame() {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const [cameraAberta, setCameraAberta] = useState(false);
+  const [chatAberto, setChatAberto] = useState(false);
+  // Desafio (vez + carta) cuja mensagem já foi enviada: não pede de novo se faltar só a foto
+  const [mensagemEnviadaEm, setMensagemEnviadaEm] = useState<string | null>(null);
   // Fotos de desafio enviadas pelos outros que esta pessoa ainda não viu
   const [fotosNovas, setFotosNovas] = useState<Midia[]>([]);
   const [fotoAberta, setFotoAberta] = useState<Midia | null>(null);
@@ -208,6 +212,33 @@ export default function HotGame() {
     aplicar(await JogoService.responder(salaId!, true));
   };
 
+  // Identifica o desafio atual (quem escolheu + carta)
+  const chaveDesafio = jogo?.escolhida ? `${jogo.vez}:${jogo.escolhida.id}` : null;
+  const desafioPedeFoto = !!jogo?.escolhida?.solicitar_camera;
+
+  // Desafio com chat: salva a mensagem (vai para Mídias). Se não pede foto, já registra o aceite;
+  // se pede, o aceite vem com a foto, logo depois.
+  const enviarTexto = async (texto: string) => {
+    await MidiaService.enviarTextoDesafio(salaId!, texto);
+    setMensagemEnviadaEm(chaveDesafio);
+    if (!desafioPedeFoto) aplicar(await JogoService.responder(salaId!, true));
+  };
+
+  // Fechou a mensagem enviada: segue para a foto, se o desafio pedir
+  const concluirTexto = () => {
+    setChatAberto(false);
+    if (desafioPedeFoto && jogo?.fase === 'respondendo') setCameraAberta(true);
+  };
+
+  // Botão Aceitar: mensagem primeiro (se pedir), depois foto (se pedir), senão aceita direto
+  const aceitarDesafio = () => {
+    const carta = jogo?.escolhida;
+    if (!carta) return;
+    if (carta.solicitar_chat && mensagemEnviadaEm !== chaveDesafio) return setChatAberto(true);
+    if (carta.solicitar_camera) return setCameraAberta(true);
+    responder(true);
+  };
+
   if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#e91e63" /></View>;
 
   if (!salaId) {
@@ -276,19 +307,24 @@ export default function HotGame() {
     </View>
   );
 
-  // Outra pessoa completou um desafio com foto: mostra antes de seguir o jogo
-  const renderFotoNova = (m: Midia) => (
-    <View style={styles.aviso}>
-      <Text style={styles.titulo}>📷 {m.nickname || 'Alguém'} completou o desafio</Text>
-      <Text style={styles.subtitulo}>
-        “{preencherTags(m.titulo, jogadores, m.papeis)}” · {m.pontos} pontos
-      </Text>
-      <TouchableOpacity style={[styles.btnPrimario, { alignSelf: 'stretch' }]} onPress={() => setFotoAberta(m)}>
-        <Text style={styles.txtBtn}>Ver desafio</Text>
-      </TouchableOpacity>
-      {fotosNovas.length > 1 && <Text style={styles.placar}>+{fotosNovas.length - 1} foto(s) depois desta</Text>}
-    </View>
-  );
+  // Outra pessoa enviou a foto ou a mensagem do desafio: mostra antes de seguir o jogo
+  const renderFotoNova = (m: Midia) => {
+    const ehTexto = m.tipo === 'texto';
+    return (
+      <View style={styles.aviso}>
+        <Text style={styles.titulo}>
+          {ehTexto ? `💬 ${m.nickname || 'Alguém'} te mandou a mensagem do desafio` : `📷 ${m.nickname || 'Alguém'} completou o desafio`}
+        </Text>
+        <Text style={styles.subtitulo}>
+          “{preencherTags(m.titulo, jogadores, m.papeis)}” · {m.pontos} pontos
+        </Text>
+        <TouchableOpacity style={[styles.btnPrimario, { alignSelf: 'stretch' }]} onPress={() => setFotoAberta(m)}>
+          <Text style={styles.txtBtn}>{ehTexto ? 'Ler mensagem' : 'Ver desafio'}</Text>
+        </TouchableOpacity>
+        {fotosNovas.length > 1 && <Text style={styles.placar}>+{fotosNovas.length - 1} depois desta</Text>}
+      </View>
+    );
+  };
 
   const renderJogo = () => {
     if (fotosNovas.length) return renderFotoNova(fotosNovas[0]);
@@ -324,12 +360,22 @@ export default function HotGame() {
     const possoSairFora = !devoResponder && !minhaVez && !!jogo.envolvidos?.includes(eu_);
     const faltam = respondem.filter(id => !jogo.aceites.includes(id)).map(nomeDe).join(', ');
     const pedeFoto = !!jogo.escolhida.solicitar_camera;
+    const pedeChat = !!jogo.escolhida.solicitar_chat;
+    const faltaMensagem = pedeChat && mensagemEnviadaEm !== chaveDesafio;
+    const iconesAceitar = `${faltaMensagem ? '💬 ' : ''}${pedeFoto ? '📷 ' : ''}`;
+    const textoTopa = faltaMensagem && pedeFoto
+      ? 'Você topa? Ao aceitar, escreva a mensagem 💬 e depois tire a foto 📷'
+      : faltaMensagem
+        ? 'Você topa? Ao aceitar, escreva a mensagem do desafio 💬'
+        : pedeFoto
+          ? 'Você topa? Ao aceitar, tire a foto do desafio 📷'
+          : 'Você topa?';
 
     return (
       <>
         <Text style={styles.titulo}>{minhaVez ? 'Desafio enviado' : `${nomeVez} escolheu um desafio`}</Text>
         <Text style={styles.subtitulo}>
-          {devoResponder ? (pedeFoto ? 'Você topa? Ao aceitar, tire a foto do desafio 📷' : 'Você topa?') : `Aguardando ${faltam} responder...`}
+          {devoResponder ? textoTopa : `Aguardando ${faltam} responder...`}
         </Text>
         <View style={styles.cartas}>
           <CartaDesafio carta={jogo.escolhida} jogadores={jogadores}>
@@ -338,15 +384,9 @@ export default function HotGame() {
                 <TouchableOpacity style={[styles.btnSecundario, ocupado && { opacity: 0.5 }]} onPress={() => responder(false)} disabled={ocupado}>
                   <Text style={styles.txtSecundario}>Rejeitar</Text>
                 </TouchableOpacity>
-                {pedeFoto ? (
-                  <TouchableOpacity style={[styles.btnPrimario, styles.flex, ocupado && { opacity: 0.5 }]} onPress={() => setCameraAberta(true)} disabled={ocupado}>
-                    <Text style={styles.txtBtn}>📷 Aceitar</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity style={[styles.btnPrimario, styles.flex, ocupado && { opacity: 0.5 }]} onPress={() => responder(true)} disabled={ocupado}>
-                    <Text style={styles.txtBtn}>Aceitar</Text>
-                  </TouchableOpacity>
-                )}
+                <TouchableOpacity style={[styles.btnPrimario, styles.flex, ocupado && { opacity: 0.5 }]} onPress={aceitarDesafio} disabled={ocupado}>
+                  <Text style={styles.txtBtn}>{iconesAceitar}Aceitar</Text>
+                </TouchableOpacity>
               </View>
             )}
             {possoSairFora && (
@@ -409,6 +449,15 @@ export default function HotGame() {
         onEnviar={enviarFoto}
         onConcluir={() => setCameraAberta(false)}
       />
+      <ChatDesafio
+        visivel={chatAberto}
+        titulo={jogo?.escolhida ? preencherTags(jogo.escolhida.titulo, jogadores, jogo.escolhida.papeis) : ''}
+        para={outros.length === 1 ? (outros[0].nickname || 'seu par') : 'o grupo'}
+        depoisFoto={desafioPedeFoto}
+        onFechar={() => setChatAberto(false)}
+        onEnviar={enviarTexto}
+        onConcluir={concluirTexto}
+      />
 
       {/* Foto que outra pessoa enviou no desafio */}
       <Modal visible={!!fotoAberta} transparent animationType="fade" onRequestClose={fecharFoto}>
@@ -418,7 +467,13 @@ export default function HotGame() {
               <Text style={styles.fotoTitulo}>
                 {fotoAberta.nickname || 'Alguém'} · “{preencherTags(fotoAberta.titulo, jogadores, fotoAberta.papeis)}”
               </Text>
-              {fotoAberta.url ? (
+              {fotoAberta.tipo === 'texto' ? (
+                <ScrollView style={styles.mensagemCaixa} contentContainerStyle={styles.mensagemConteudo}>
+                  <View style={styles.balao}>
+                    <Text style={styles.textoBalao}>{fotoAberta.texto}</Text>
+                  </View>
+                </ScrollView>
+              ) : fotoAberta.url ? (
                 <Image source={{ uri: fotoAberta.url }} style={styles.fotoGrande} resizeMode="contain" />
               ) : (
                 <Text style={styles.subtitulo}>Não foi possível carregar a foto.</Text>
@@ -465,6 +520,10 @@ const styles = StyleSheet.create({
   fotoFundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', justifyContent: 'center', alignItems: 'center', padding: 16 },
   fotoTitulo: { color: '#fff', fontSize: 17, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 },
   fotoGrande: { width: '100%', height: '70%' },
+  mensagemCaixa: { width: '100%', maxWidth: 560, maxHeight: '70%' },
+  mensagemConteudo: { flexGrow: 1, justifyContent: 'center' },
+  balao: { backgroundColor: '#7c4dff', borderRadius: 16, borderBottomLeftRadius: 4, padding: 18 },
+  textoBalao: { color: '#fff', fontSize: 18, lineHeight: 26 },
   fotoPontos: { color: '#e91e63', fontSize: 16, fontWeight: 'bold', marginTop: 10 },
   fotoFechar: { alignSelf: 'stretch', maxWidth: 480, width: '100%' },
 });

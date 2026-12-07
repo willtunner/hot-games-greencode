@@ -11,17 +11,12 @@ export function CartaDesafio({ carta, jogadores, children }: { carta: HotGame; j
   return (
     <View style={styles.carta}>
       {!!carta.imagem && <Image source={{ uri: carta.imagem }} style={styles.imagem} resizeMode="cover" />}
-      {/* Desafio que pede foto: ícone de câmera no canto do card */}
-      {!!carta.solicitar_camera && (
-        <View style={styles.selo} accessibilityLabel="Este desafio pede foto">
-          <Text style={styles.seloIcone}>📷</Text>
-        </View>
-      )}
       <View style={styles.corpo}>
         <View style={styles.etiquetas}>
           <View style={styles.esquerda}>
             <Text style={styles.nivel}>{carta.nivel?.toUpperCase()}</Text>
             {!!carta.solicitar_camera && <Text style={styles.pedeFoto}>📷 PEDE FOTO</Text>}
+            {!!carta.solicitar_chat && <Text style={[styles.pedeFoto, styles.pedeChat]}>💬 PEDE MENSAGEM</Text>}
           </View>
           <Text style={styles.pontos}>+{carta.pontos ?? 0} pts</Text>
         </View>
@@ -40,17 +35,12 @@ const styles = StyleSheet.create({
   imagem: { width: '100%', height: 140 },
   corpo: { flex: 1, padding: 16 },
   etiquetas: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  esquerda: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  esquerda: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, flexWrap: 'wrap' },
   pedeFoto: {
     color: '#fff', backgroundColor: '#e91e63', fontSize: 11, fontWeight: 'bold',
     paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, overflow: 'hidden',
   },
-  selo: {
-    position: 'absolute', top: 10, right: 10, zIndex: 2, width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(233,30,99,0.95)', alignItems: 'center', justifyContent: 'center',
-    borderWidth: 2, borderColor: '#fff',
-  },
-  seloIcone: { fontSize: 20 },
+  pedeChat: { backgroundColor: '#7c4dff' },
   nivel: { color: '#777', fontSize: 11, fontWeight: 'bold', letterSpacing: 1.5 },
   pontos: { color: '#e91e63', fontSize: 14, fontWeight: 'bold' },
   titulo: { color: '#fff', fontSize: 19, fontWeight: 'bold', marginBottom: 6 },
