@@ -4,6 +4,8 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { GameService, HotGame } from '../../services/GameService';
 import { Formato, Papel, PAPEIS_PADRAO, VAGAS, maiorTag } from '../../services/tags';
 import { escolherDaGaleria } from '../../services/imagemGaleria';
+import { ItemService, ItemJogo } from '../../services/ItemService';
+import { GradeItens } from '../../components/itens/GradeItens';
 
 // Para onde vai a imagem enviada: card, pose dele ou pose dela
 type Destino = 'card' | 'ele' | 'ela';
@@ -27,6 +29,16 @@ export default function CriarEditarGame() {
   const [imagemEla, setImagemEla] = useState<string | null>(null);
   const [solicitarCamera, setSolicitarCamera] = useState(false);
   const [solicitarChat, setSolicitarChat] = useState(false);
+  // Brinquedos e lugares que este jogo usa
+  const [itensCadastrados, setItensCadastrados] = useState<ItemJogo[]>([]);
+  const [itensIds, setItensIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    ItemService.listar().then(setItensCadastrados).catch(() => setItensCadastrados([]));
+  }, []);
+
+  const alternarItem = (item: ItemJogo) =>
+    setItensIds(atual => (atual.includes(item.id) ? atual.filter(i => i !== item.id) : [...atual, item.id]));
   const [uploading, setUploading] = useState<Destino | null>(null);
 
   // Quem ganha os pontos define quais fotos de pose aparecem
@@ -57,6 +69,7 @@ export default function CriarEditarGame() {
     imagem_ela: solicitarCamera && precisaEla ? imagemEla : null,
     solicitar_camera: solicitarCamera,
     solicitar_chat: solicitarChat,
+    itens_ids: itensIds,
   });
 
   useEffect(() => {
@@ -79,6 +92,7 @@ export default function CriarEditarGame() {
           setImagemEla(game.imagem_ela ?? null);
           setSolicitarCamera(!!game.solicitar_camera);
           setSolicitarChat(!!game.solicitar_chat);
+          setItensIds(game.itens_ids ?? []);
         }
       } else {
         const rascunho = await GameService.obterRascunho();
@@ -97,6 +111,7 @@ export default function CriarEditarGame() {
           setImagemEla(rascunho.imagem_ela ?? null);
           setSolicitarCamera(!!rascunho.solicitar_camera);
           setSolicitarChat(!!rascunho.solicitar_chat);
+          setItensIds(rascunho.itens_ids ?? []);
         }
       }
     };
@@ -355,14 +370,24 @@ export default function CriarEditarGame() {
         <Text style={styles.label}>Imagem do card (opcional)</Text>
         {campoImagem('card', imagemUrl, 'Selecionar Imagem')}
 
-        <Text style={styles.label}>Itens (separados por vírgula)</Text>
-        <TextInput 
-          style={styles.input} 
-          value={itens} 
-          onChangeText={setItens} 
-          placeholder="Vela, gelo, algemas" 
-          placeholderTextColor="#999" 
+        {/* Brinquedos e lugares: toque para marcar o que este jogo usa */}
+        <Text style={styles.label}>🧸 Brinquedos que o jogo usa</Text>
+        <GradeItens
+          itens={itensCadastrados.filter(i => i.tipo === 'brinquedo')}
+          selecionados={itensIds}
+          onAlternar={alternarItem}
+          vazio="Nenhum brinquedo cadastrado. Cadastre em Brinquedos e lugares, no painel."
         />
+        <Text style={[styles.label, { marginTop: 14 }]}>🛏️ Lugares que o jogo usa</Text>
+        <GradeItens
+          itens={itensCadastrados.filter(i => i.tipo === 'lugar')}
+          selecionados={itensIds}
+          onAlternar={alternarItem}
+          vazio="Nenhum lugar cadastrado. Cadastre em Brinquedos e lugares, no painel."
+        />
+        <Text style={styles.dica}>
+          Opcional. O jogo aparece com mais frequência para quem marcou esses itens em Configurações, e não aparece para quem marcou itens mas não tem estes.
+        </Text>
 
         <Text style={styles.label}>Nível</Text>
         <View style={styles.niveis}>

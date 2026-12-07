@@ -29,7 +29,12 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundColor": "#ffffff"
-      }
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.willtunnerbr2026.appcameraposse"
     },
     "web": {
       "favicon": "./assets/favicon.png"

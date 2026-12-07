@@ -22,6 +22,7 @@ export interface HotGame {
   imagem_ela?: string | null; // foto de exemplo de pose para ela
   solicitar_camera?: boolean; // quem responde precisa tirar uma foto
   solicitar_chat?: boolean; // quem responde precisa escrever uma mensagem para o parceiro
+  itens_ids?: string[]; // brinquedos e lugares que o jogo usa (tabela itens_jogo)
   created_at?: string;
 }
 

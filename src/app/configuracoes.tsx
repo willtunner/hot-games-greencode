@@ -12,6 +12,8 @@ import {
   descreverRelacionamento, nomeDaPessoa, papelNoRelacionamento, rotuloTipo,
 } from '../services/RelacionamentoService';
 import { ConfigService, TIMER_MAXIMO } from '../services/ConfigService';
+import { ItemService, ItemJogo } from '../services/ItemService';
+import { GradeItens } from '../components/itens/GradeItens';
 
 type Estado = TipoRelacionamento | 'solteiro';
 
@@ -60,6 +62,12 @@ export default function Configuracoes() {
   const [timer2, setTimer2] = useState('');
   const [timerSalvo, setTimerSalvo] = useState(false);
 
+  // Brinquedos e lugares que tenho em casa
+  const [userId, setUserId] = useState<string | null>(null);
+  const [itens, setItens] = useState<ItemJogo[]>([]);
+  const [meusItens, setMeusItens] = useState<Set<string>>(new Set());
+  const [erroItens, setErroItens] = useState('');
+
   const carregarRelacionamento = useCallback(async () => {
     try {
       setSituacao(await RelacionamentoService.minhaSituacao());
@@ -77,9 +85,18 @@ export default function Configuracoes() {
       setTimer2(String(t2));
       const user = await AuthService.obterUsuarioAtual();
       setLogado(!!user);
+      setUserId(user?.id ?? null);
       if (user) {
         setPerfil(await ProfileService.obterPerfilCompleto(user.id));
         await carregarRelacionamento();
+        try {
+          const [todos, meus] = await Promise.all([ItemService.listar(), ItemService.meus(user.id)]);
+          setItens(todos);
+          setMeusItens(new Set(meus));
+          setErroItens('');
+        } catch (e: any) {
+          setErroItens(e.message);
+        }
       }
     } finally {
       setCarregando(false);
@@ -121,6 +138,46 @@ export default function Configuracoes() {
   const removerConjuge = (rel: Relacionamento) =>
     confirmar('Remover cônjuge', `Remover ${nomeDaPessoa(rel.outro)} como seu cônjuge? Isso vale para os dois.`, () =>
       executar(() => RelacionamentoService.remover(rel.id), 'Cônjuge removido.'));
+
+  // Toque no item: marca/desmarca na hora (salva no banco)
+  const alternarItem = async (item: ItemJogo) => {
+    if (!userId) return;
+    const tenho = !meusItens.has(item.id);
+    const atualizar = (marcar: boolean) =>
+      setMeusItens(atual => {
+        const novo = new Set(atual);
+        if (marcar) novo.add(item.id); else novo.delete(item.id);
+        return novo;
+      });
+    atualizar(tenho);
+    try {
+      await ItemService.marcar(userId, item.id, tenho);
+      setErroItens('');
+    } catch (e: any) {
+      atualizar(!tenho); // volta como estava
+      setErroItens(e.message);
+    }
+  };
+
+  const blocoItens = (tipo: 'brinquedo' | 'lugar', titulo: string, texto: string) => (
+    <View style={styles.bloco}>
+      <Text style={styles.blocoTitulo}>{titulo}</Text>
+      {logado ? (
+        <>
+          <Text style={styles.texto}>{texto}</Text>
+          <GradeItens
+            itens={itens.filter(i => i.tipo === tipo)}
+            selecionados={meusItens}
+            onAlternar={alternarItem}
+            vazio="Nenhum cadastrado ainda."
+          />
+          {!!erroItens && <Text style={styles.erro}>{erroItens}</Text>}
+        </>
+      ) : (
+        <Text style={styles.texto}>Entre na sua conta para marcar o que você tem.</Text>
+      )}
+    </View>
+  );
 
   const salvarTimers = async () => {
     const a = Number(timer1 || 0);
@@ -269,7 +326,13 @@ export default function Configuracoes() {
           {blocoConjuge()}
         </View>
 
-        {/* Bloco 2: Timer da foto */}
+        {/* Blocos 2 e 3: brinquedos e lugares que tenho */}
+        {blocoItens('brinquedo', '🧸 Meus brinquedos',
+          'Toque para marcar o que você tem. Os jogos que usam esses brinquedos aparecem com mais frequência, e os que pedem algo que ninguém da partida tem ficam de fora.')}
+        {blocoItens('lugar', '🛏️ Meus lugares',
+          'Toque para marcar os lugares disponíveis. Funciona igual aos brinquedos.')}
+
+        {/* Bloco 4: Timer da foto */}
         <View style={styles.bloco}>
           <Text style={styles.blocoTitulo}>⏱️ Timer da foto</Text>
           <Text style={styles.texto}>

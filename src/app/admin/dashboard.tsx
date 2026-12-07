@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { GameService, HotGame } from '../../services/GameService';
+import { useItensJogo } from '../../hooks/useItensJogo';
+import { ItemIcone } from '../../components/itens/ItemIcone';
 
 const TAMANHOS = [10, 30, 50, 100];
 const MIN_BUSCA = 3;
@@ -152,6 +154,13 @@ export default function AdminDashboard() {
     return total > 0 ? `${contagem} · mostrando ${primeiro}–${ultimo}` : contagem;
   };
 
+  // Brinquedos e lugares, para mostrar os ícones ao lado do título
+  const todosItens = useItensJogo();
+  const itensDoJogo = (game: HotGame) =>
+    todosItens
+      .filter(i => game.itens_ids?.includes(i.id))
+      .sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'brinquedo' ? -1 : 1));
+
   const renderCard = (item: HotGame) => (
     <TouchableOpacity
       key={item.id}
@@ -162,8 +171,8 @@ export default function AdminDashboard() {
       <View style={styles.cardHeader}>
         <View style={styles.tituloLinha}>
           <Text style={styles.cardTitulo}>{item.titulo}</Text>
-          {/* Ícones dos desafios que pedem foto e/ou mensagem */}
-          {(item.solicitar_camera || item.solicitar_chat) && (
+          {/* Ícones: foto, mensagem e os brinquedos/lugares que o jogo usa */}
+          {(item.solicitar_camera || item.solicitar_chat || itensDoJogo(item).length > 0) && (
             <View style={styles.icones}>
               {item.solicitar_camera && (
                 <View style={[styles.icone, styles.iconeCamera]} accessibilityLabel="Pede foto">
@@ -175,6 +184,11 @@ export default function AdminDashboard() {
                   <Text style={styles.iconeTxt}>💬</Text>
                 </View>
               )}
+              {itensDoJogo(item).map(it => (
+                <View key={it.id} style={[styles.icone, styles.iconeItem]} accessibilityLabel={it.nome}>
+                  <ItemIcone item={it} tamanho={18} cor="#ff80ab" />
+                </View>
+              ))}
             </View>
           )}
         </View>
@@ -225,9 +239,14 @@ export default function AdminDashboard() {
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.titulo}>Gerenciar Jogos</Text>
-        <TouchableOpacity style={styles.btnAdicionar} onPress={() => router.push('/admin/criar')}>
-          <Text style={styles.btnTexto}>+ Novo</Text>
-        </TouchableOpacity>
+        <View style={styles.headerBotoes}>
+          <TouchableOpacity style={styles.btnItens} onPress={() => router.push('/admin/itens')}>
+            <Text style={styles.btnTexto}>🧸 Brinquedos e lugares</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.btnAdicionar} onPress={() => router.push('/admin/criar')}>
+            <Text style={styles.btnTexto}>+ Novo</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Busca pelo título */}
@@ -333,6 +352,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#121212', padding: 20 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, marginTop: 40 },
   titulo: { fontSize: 24, color: '#fff', fontWeight: 'bold' },
+  headerBotoes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, flexShrink: 1 },
+  btnItens: { backgroundColor: '#333', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#e91e63' },
   btnAdicionar: { backgroundColor: '#e91e63', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
   btnTexto: { color: '#fff', fontWeight: 'bold' },
 
@@ -363,7 +384,8 @@ const styles = StyleSheet.create({
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 5 },
   tituloLinha: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginRight: 10 },
   cardTitulo: { fontSize: 18, color: '#fff', fontWeight: 'bold', flexShrink: 1 },
-  icones: { flexDirection: 'row', gap: 6 },
+  icones: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  iconeItem: { backgroundColor: '#2A2A2A', borderWidth: 1, borderColor: '#444' },
   icone: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   iconeCamera: { backgroundColor: '#e91e63' },
   iconeChat: { backgroundColor: '#7c4dff' },
