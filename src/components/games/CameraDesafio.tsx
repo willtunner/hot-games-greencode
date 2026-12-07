@@ -7,6 +7,7 @@ import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { captureRef } from 'react-native-view-shot';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { comprimirFoto } from '../../services/MidiaService';
+import { ConfigService, TIMERS_PADRAO } from '../../services/ConfigService';
 
 interface Props {
   visivel: boolean;
@@ -119,7 +120,15 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   // Temporizador: 0 = tira na hora; 5 ou 10 = conta os segundos na tela antes de tirar
-  const [temporizador, setTemporizador] = useState<0 | 5 | 10>(0);
+  // Os dois tempos vêm de Configurações > Timer da foto (padrão 5s e 10s)
+  const [timers, setTimers] = useState<[number, number]>(TIMERS_PADRAO);
+  const [temporizador, setTemporizador] = useState<'t1' | 't2' | 'off'>('off');
+  const segundos = temporizador === 't1' ? timers[0] : temporizador === 't2' ? timers[1] : 0;
+
+  // Relê os tempos sempre que a câmera abre (podem ter mudado em Configurações)
+  useEffect(() => {
+    if (visivel) ConfigService.obterTimers().then(setTimers).catch(() => {});
+  }, [visivel]);
   const [contagem, setContagem] = useState<number | null>(null);
   // Som do disparo: começa desligado (respeita o celular no mudo); a pessoa pode ligar
   const [somAtivo, setSomAtivo] = useState(false);
@@ -193,9 +202,9 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
   // Botão de tirar foto: na hora, ou inicia/cancela a contagem
   const disparar = () => {
     if (contagem !== null) return setContagem(null); // tocar de novo cancela
-    if (temporizador === 0) return bater();
+    if (segundos === 0) return bater();
     setErro('');
-    setContagem(temporizador);
+    setContagem(segundos);
   };
 
   const tirarOutra = () => {
@@ -317,18 +326,18 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
             <Text style={styles.icone}>🔄</Text>
           </TouchableOpacity>
           <View style={styles.disparoArea}>
-            {/* Temporizador em arco em volta do botão: 5s, 10s e desligado */}
+            {/* Temporizador em arco em volta do botão: os 2 tempos de Configurações e desligado */}
             {([
-              { valor: 5, texto: '5s', pos: styles.tempEsquerda },
-              { valor: 10, texto: '10s', pos: styles.tempTopo },
-              { valor: 0, texto: 'off', pos: styles.tempDireita },
+              { valor: 't1', texto: `${timers[0]}s`, seg: timers[0], pos: styles.tempEsquerda },
+              { valor: 't2', texto: `${timers[1]}s`, seg: timers[1], pos: styles.tempTopo },
+              { valor: 'off', texto: 'off', seg: 0, pos: styles.tempDireita },
             ] as const).map(op => (
               <TouchableOpacity
                 key={op.valor}
                 style={[styles.tempBtn, op.pos, temporizador === op.valor && styles.tempAtivo]}
                 onPress={() => setTemporizador(op.valor)}
                 disabled={contagem !== null}
-                accessibilityLabel={op.valor ? `Temporizador de ${op.valor} segundos` : 'Temporizador desligado'}
+                accessibilityLabel={op.valor !== 'off' ? `Temporizador de ${op.seg} segundos` : 'Temporizador desligado'}
               >
                 <Text style={[styles.tempTxt, temporizador === op.valor && styles.tempTxtAtivo]}>{op.texto}</Text>
               </TouchableOpacity>

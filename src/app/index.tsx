@@ -11,6 +11,7 @@ import { AuthService } from '../services/AuthService';
 import { ProfileService, Perfil } from '../services/ProfileService';
 import { useAmizades } from '../hooks/useAmizades';
 import { AmigosSection } from '../components/amigos/AmigosSection';
+import { RelacionamentoService, Relacionamento, descreverRelacionamento } from '../services/RelacionamentoService';
 
 export default function Index() {
   const router = useRouter();
@@ -19,6 +20,9 @@ export default function Index() {
   const [emailUsuario, setEmailUsuario] = useState('');
   const [userId, setUserId] = useState<string | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
+  // Cônjuge confirmado e pedidos de cônjuge esperando resposta
+  const [conjuge, setConjuge] = useState<Relacionamento | null>(null);
+  const [pedidosConjuge, setPedidosConjuge] = useState(0);
 
   // Estados de Edição
   const [isEditando, setIsEditando] = useState(false);
@@ -44,6 +48,15 @@ export default function Index() {
         setUserId(user?.id ?? null);
         setEmailUsuario(user?.email || '');
         setPerfil(user ? await ProfileService.obterPerfilCompleto(user.id) : null);
+        try {
+          const situacao = user ? await RelacionamentoService.minhaSituacao() : null;
+          setConjuge(situacao?.atual ?? null);
+          setPedidosConjuge(situacao?.recebidos.length ?? 0);
+        } catch {
+          // Sem o sql/conjuge.sql ainda: segue sem a parte de cônjuge
+          setConjuge(null);
+          setPedidosConjuge(0);
+        }
       };
       checkLogin();
       recarregar();
@@ -82,6 +95,8 @@ export default function Index() {
       setUserId(null);
       setPerfil(null);
       setEmailUsuario('');
+      setConjuge(null);
+      setPedidosConjuge(0);
     } catch (error: any) {
       Alert.alert("Erro", error.message);
     }
@@ -199,7 +214,15 @@ export default function Index() {
           onPress={() => router.push(isLoggedIn ? "/games" : "/online/login")}
         />
 
-        <BotaoMenu titulo="Configurações" onPress={() => { }} />
+        <View style={styles.onlineButtonWrapper}>
+          <BotaoMenu titulo="Configurações" onPress={() => router.push('/configuracoes')} />
+          {/* Pedido de cônjuge esperando resposta */}
+          {pedidosConjuge > 0 && (
+            <View style={styles.badgePedidos}>
+              <Text style={styles.txtBtn}>{pedidosConjuge}</Text>
+            </View>
+          )}
+        </View>
         {/* Só aparece para quem tem role = 'admin' na tabela profiles */}
         {perfil?.role === 'admin' && <BotaoMenu titulo="Admin" onPress={() => router.push("/admin")} />}
       </View>
@@ -254,6 +277,9 @@ export default function Index() {
                       <Text style={styles.infoText}><Text style={styles.infoLabel}>Nickname:</Text> {perfil.nickname}</Text>
                       <Text style={styles.infoText}><Text style={styles.infoLabel}>Idade:</Text> {perfil.idade}</Text>
                       <Text style={styles.infoText}><Text style={styles.infoLabel}>Gênero:</Text> {perfil.genero}</Text>
+                      {conjuge && (
+                        <Text style={styles.conjugeText}>💍 {descreverRelacionamento(perfil, conjuge)}</Text>
+                      )}
                       <TouchableOpacity style={styles.btnEditar} onPress={iniciarEdicao}>
                         <Text style={styles.txtBtn}>Editar Perfil</Text>
                       </TouchableOpacity>
@@ -300,6 +326,7 @@ const styles = StyleSheet.create({
   infoText: { color: '#fff', fontSize: 16, marginBottom: 5 },
   infoLabel: { fontWeight: 'bold', color: '#e91e63' },
   emailText: { color: '#888', fontSize: 12, marginBottom: 10 },
+  conjugeText: { color: '#ff80ab', fontSize: 16, fontWeight: 'bold', marginTop: 6, textAlign: 'center' },
 
   editForm: { width: '100%', gap: 10 },
   input: { backgroundColor: '#121212', color: '#fff', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#333' },
@@ -316,4 +343,4 @@ const styles = StyleSheet.create({
   txtBtn: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
   txtCancelar: { color: '#aaa', fontSize: 14 },
   badgePedidos: { position: 'absolute', top: -8, left: -8, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: '#ff9800', alignItems: 'center', justifyContent: 'center', zIndex: 10, elevation: 10 },
-});
+});
