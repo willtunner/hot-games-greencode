@@ -1,15 +1,34 @@
 import React from 'react';
-import { View, Text, TextInput, StyleSheet, TextInputProps } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TextInputProps, Animated } from 'react-native';
+
+const CORES = { erro: '#ff1744', ok: '#00e676' };
 
 interface InputProps extends TextInputProps {
   label: string;
+  // Opcional: borda vermelha (erro) ou verde (ok) com glow
+  destaque?: 'erro' | 'ok';
+  // Intensidade do glow (0 a 1), animada por quem usa o campo
+  brilho?: Animated.Value;
 }
 
-export function InputCustomizado({ label, ...rest }: InputProps) {
+export function InputCustomizado({ label, destaque, brilho, style, ...rest }: InputProps) {
+  const cor = destaque ? CORES[destaque] : undefined;
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput style={styles.input} placeholderTextColor="#999" {...rest} />
+      <View>
+        <TextInput
+          style={[styles.input, cor && { borderColor: cor }, style]}
+          placeholderTextColor="#999"
+          {...rest}
+        />
+        {cor && (
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.glow, { borderColor: cor, boxShadow: `0 0 16px 3px ${cor}`, opacity: brilho ?? 1 }]}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -25,4 +44,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     backgroundColor: '#fff',
   },
+  glow: { ...StyleSheet.absoluteFillObject, borderRadius: 8, borderWidth: 2 },
 });

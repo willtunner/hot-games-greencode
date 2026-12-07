@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Platform, Animated } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { InputCustomizado } from '../../components/ui/InputCustomizado';
 import { RadioGroup } from '../../components/ui/RadioGroup';
@@ -29,7 +29,50 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
 
+  // Retorno visual do login: vermelho piscando no erro, verde ao entrar
+  const [estadoLogin, setEstadoLogin] = useState<'normal' | 'erro' | 'ok'>('normal');
+  const [mensagemLogin, setMensagemLogin] = useState('');
+  const brilho = useRef(new Animated.Value(0)).current;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  const piscarErro = () => {
+    brilho.stopAnimation();
+    brilho.setValue(0);
+    Animated.sequence([
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(brilho, { toValue: 1, duration: 180, useNativeDriver: true }),
+          Animated.timing(brilho, { toValue: 0.15, duration: 180, useNativeDriver: true }),
+        ]),
+        { iterations: 3 }
+      ),
+      Animated.timing(brilho, { toValue: 1, duration: 180, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const limparErro = () => {
+    if (estadoLogin !== 'erro') return;
+    setEstadoLogin('normal');
+    setMensagemLogin('');
+    brilho.stopAnimation();
+    brilho.setValue(0);
+  };
+
+  const traduzirErro = (msg: string) => {
+    if (/invalid login credentials/i.test(msg)) return 'E-mail ou senha incorretos.';
+    if (/email not confirmed/i.test(msg)) return 'Confirme seu e-mail antes de entrar.';
+    return msg;
+  };
+
+  const alternarModo = () => {
+    limparErro();
+    setIsLogin(!isLogin);
+  };
+
   const handleAuth = async () => {
+    if (estadoLogin === 'ok') return;
     if (!email || !senha || (!isLogin && (!nome || !nickname || !idade))) {
       Alert.alert("Atenção", "Preencha todos os campos obrigatórios.");
       return;
@@ -44,8 +87,21 @@ export default function LoginScreen() {
     try {
       setLoading(true);
       if (isLogin) {
-        await AuthService.login(email, senha);
-        router.replace(vemDoAdmin ? '/admin' : '/');
+        try {
+          await AuthService.login(email, senha);
+        } catch (error: any) {
+          setEstadoLogin('erro');
+          setMensagemLogin(traduzirErro(error.message));
+          setSenha('');
+          piscarErro();
+          return;
+        }
+        // Login certo: glow verde e entra logo depois
+        setEstadoLogin('ok');
+        setMensagemLogin('Login realizado!');
+        brilho.stopAnimation();
+        Animated.timing(brilho, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+        timer.current = setTimeout(() => router.replace(vemDoAdmin ? '/admin' : '/'), 800);
       } else {
         const resultado = await AuthService.cadastrar(
           nome, nickname, Number(idade), orientacao, genero, email, senha
@@ -97,14 +153,43 @@ export default function LoginScreen() {
             </>
           )}
           
-          <InputCustomizado label="E-mail" placeholder="seu@email.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-          <InputCustomizado label="Senha" placeholder="******" value={senha} onChangeText={setSenha} secureTextEntry />
+          <InputCustomizado
+            label="E-mail"
+            placeholder="seu@email.com"
+            value={email}
+            onChangeText={t => { setEmail(t); limparErro(); }}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            editable={estadoLogin !== 'ok'}
+            destaque={isLogin && estadoLogin !== 'normal' ? estadoLogin : undefined}
+            brilho={brilho}
+          />
+          <InputCustomizado
+            label="Senha"
+            placeholder="******"
+            value={senha}
+            onChangeText={t => { setSenha(t); limparErro(); }}
+            onSubmitEditing={handleAuth}
+            secureTextEntry
+            editable={estadoLogin !== 'ok'}
+            destaque={isLogin && estadoLogin !== 'normal' ? estadoLogin : undefined}
+            brilho={brilho}
+          />
 
-          <TouchableOpacity style={styles.botao} onPress={handleAuth} disabled={loading}>
-            <Text style={styles.textoBotao}>{loading ? 'Carregando...' : (isLogin ? 'Entrar' : 'Cadastrar')}</Text>
+          {isLogin && estadoLogin === 'erro' && <Text style={styles.avisoErro}>{mensagemLogin}</Text>}
+          {isLogin && estadoLogin === 'ok' && <Text style={styles.avisoOk}>{mensagemLogin}</Text>}
+
+          <TouchableOpacity
+            style={[styles.botao, estadoLogin === 'ok' && styles.botaoOk]}
+            onPress={handleAuth}
+            disabled={loading || estadoLogin === 'ok'}
+          >
+            <Text style={styles.textoBotao}>
+              {estadoLogin === 'ok' ? 'Entrando...' : loading ? 'Carregando...' : (isLogin ? 'Entrar' : 'Cadastrar')}
+            </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.botaoAlternar} onPress={() => setIsLogin(!isLogin)}>
+          <TouchableOpacity style={styles.botaoAlternar} onPress={alternarModo}>
             <Text style={styles.textoAlternar}>{isLogin ? 'Não tem conta? Cadastre-se' : 'Já tem conta? Faça login'}</Text>
           </TouchableOpacity>
         </View>
@@ -122,6 +207,9 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: 'bold', color: '#fff', marginBottom: 5, marginTop: 5 },
   botao: { backgroundColor: '#e91e63', padding: 16, borderRadius: 8, alignItems: 'center', marginTop: 20 },
   textoBotao: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
+  botaoOk: { backgroundColor: '#00a152' },
+  avisoErro: { color: '#ff1744', textAlign: 'center', fontWeight: 'bold', marginTop: 2 },
+  avisoOk: { color: '#00e676', textAlign: 'center', fontWeight: 'bold', marginTop: 2 },
   botaoAlternar: { marginTop: 15, alignItems: 'center' },
   textoAlternar: { color: '#aaa', fontSize: 14 },
 });

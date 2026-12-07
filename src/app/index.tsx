@@ -200,7 +200,8 @@ export default function Index() {
         />
 
         <BotaoMenu titulo="Configurações" onPress={() => { }} />
-        <BotaoMenu titulo="Admin" onPress={() => router.push("/admin")} />
+        {/* Só aparece para quem tem role = 'admin' na tabela profiles */}
+        {perfil?.role === 'admin' && <BotaoMenu titulo="Admin" onPress={() => router.push("/admin")} />}
       </View>
 
       {/* MODAL DE PERFIL E AMIGOS */}

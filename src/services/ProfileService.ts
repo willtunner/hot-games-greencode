@@ -9,6 +9,7 @@ export interface Perfil {
   genero: string;
   orientacao: string;
   avatar_url?: string;
+  role?: 'user' | 'admin'; // definido só pelo banco (sql/admin-role.sql)
 }
 
 export const ProfileService = {
