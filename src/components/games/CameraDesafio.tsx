@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { captureRef } from 'react-native-view-shot';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { comprimirFoto } from '../../services/MidiaService';
 
 interface Props {
@@ -20,6 +21,7 @@ interface Foto { uri: string; width: number; height: number }
 interface EmojiNaFoto { id: number; emoji: string; x: number; y: number; tam: number } // x, y e tam: fração da foto
 
 const EMOJIS = ['😈', '🔥', '💋', '🍑', '🍆', '💦', '😍', '🙈', '❤️', '🖤', '⭐', '🍒', '👅', '😏', '🌶️', '🎉'];
+const CHAVE_SOM = 'camera_som_disparo'; // lembra se a pessoa ligou o som do disparo
 const LARGURA_FINAL = 1600; // pixels da foto final com emojis
 // Fonte do emoji em relação à caixa dele. O desenho do emoji é mais alto que a fonte
 // (principalmente no Android), então sobra espaço para ele aparecer inteiro.
@@ -119,6 +121,20 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
   // Temporizador: 0 = tira na hora; 5 ou 10 = conta os segundos na tela antes de tirar
   const [temporizador, setTemporizador] = useState<0 | 5 | 10>(0);
   const [contagem, setContagem] = useState<number | null>(null);
+  // Som do disparo: começa desligado (respeita o celular no mudo); a pessoa pode ligar
+  const [somAtivo, setSomAtivo] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem(CHAVE_SOM).then(v => setSomAtivo(v === '1')).catch(() => {});
+  }, []);
+
+  const alternarSom = () => {
+    setSomAtivo(atual => {
+      const novo = !atual;
+      AsyncStorage.setItem(CHAVE_SOM, novo ? '1' : '0').catch(() => {});
+      return novo;
+    });
+  };
 
   // Contagem regressiva: diminui 1 por segundo e tira a foto ao chegar em 0
   useEffect(() => {
@@ -160,7 +176,7 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
     if (!camera.current || !pronta || ocupado) return;
     setErro('');
     try {
-      const r = await camera.current.takePictureAsync({ quality: 0.85 });
+      const r = await camera.current.takePictureAsync({ quality: 0.85, shutterSound: somAtivo });
       if (!r) return;
       setFoto({ uri: comoUri(r.uri), width: r.width, height: r.height });
       setEmojis([]);
@@ -262,6 +278,16 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
     return (
       <View style={styles.tela}>
         <CameraView ref={camera} style={styles.camera} facing={lado} onCameraReady={() => setPronta(true)} />
+        {/* Som do disparo: 🔇 desligado / 🔊 ligado */}
+        <TouchableOpacity
+          style={styles.btnSom}
+          onPress={alternarSom}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: somAtivo }}
+          accessibilityLabel={somAtivo ? 'Som do disparo ligado. Toque para desligar' : 'Som do disparo desligado. Toque para ligar'}
+        >
+          <Text style={styles.iconeSom}>{somAtivo ? '🔊' : '🔇'}</Text>
+        </TouchableOpacity>
         {!!poseUrl && (
           <View style={styles.pose}>
             <Image source={{ uri: poseUrl }} style={styles.poseImagem} resizeMode="cover" />
@@ -476,6 +502,11 @@ const styles = StyleSheet.create({
   btnPrimario: { backgroundColor: '#e91e63', paddingVertical: 14, paddingHorizontal: 20, borderRadius: 12, alignItems: 'center' },
   btnSecundario: { paddingVertical: 14, paddingHorizontal: 20, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: '#555' },
   txtBtn: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  btnSom: {
+    position: 'absolute', top: 16, left: 72, zIndex: 10, width: 44, height: 44, borderRadius: 22,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  iconeSom: { fontSize: 22 },
   fechar: { position: 'absolute', top: 16, left: 16, zIndex: 10, padding: 10, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 20 },
   txtFechar: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
   erro: { color: '#ffb300', textAlign: 'center', padding: 10, backgroundColor: '#121212' },
