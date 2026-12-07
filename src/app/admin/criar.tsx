@@ -5,6 +5,9 @@ import { GameService, HotGame } from '../../services/GameService';
 import { Formato, Papel, PAPEIS_PADRAO, VAGAS, maiorTag } from '../../services/tags';
 import { escolherDaGaleria } from '../../services/imagemGaleria';
 
+// Para onde vai a imagem enviada: card, pose dele ou pose dela
+type Destino = 'card' | 'ele' | 'ela';
+
 export default function CriarEditarGame() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
@@ -20,7 +23,38 @@ export default function CriarEditarGame() {
   const [formato, setFormato] = useState<Formato>('casal');
   const [papeis, setPapeis] = useState<Papel[]>(PAPEIS_PADRAO);
   const [pontuam, setPontuam] = useState<number[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const [imagemEle, setImagemEle] = useState<string | null>(null);
+  const [imagemEla, setImagemEla] = useState<string | null>(null);
+  const [solicitarCamera, setSolicitarCamera] = useState(false);
+  const [uploading, setUploading] = useState<Destino | null>(null);
+
+  // Quem ganha os pontos define quais fotos de pose aparecem
+  const marcados = pontuam.filter(n => n <= VAGAS[formato]).map(n => papeis[n - 1]);
+  const precisaEle = marcados.includes('homem');
+  const precisaEla = marcados.includes('mulher');
+
+  const setters: Record<Destino, (url: string | null) => void> = {
+    card: setImagemUrl,
+    ele: setImagemEle,
+    ela: setImagemEla,
+  };
+
+  // Campos que vão para o banco e para o rascunho
+  const dadosDoFormulario = () => ({
+    titulo,
+    descricao,
+    imagem: imagemUrl,
+    itens: itens.split(',').map(i => i.trim()).filter(i => i),
+    nivel,
+    pontos: Number(pontos) || 0,
+    indicado,
+    formato,
+    papeis: papeis.slice(0, VAGAS[formato]),
+    pontuam: pontuam.filter(n => n <= VAGAS[formato]),
+    imagem_ele: precisaEle ? imagemEle : null,
+    imagem_ela: precisaEla ? imagemEla : null,
+    solicitar_camera: solicitarCamera,
+  });
 
   useEffect(() => {
     const carregarDados = async () => {
@@ -38,6 +72,9 @@ export default function CriarEditarGame() {
           setFormato(game.formato || 'casal');
           setPapeis(PAPEIS_PADRAO.map((p, i) => game.papeis?.[i] ?? p));
           setPontuam(game.pontuam ?? []);
+          setImagemEle(game.imagem_ele ?? null);
+          setImagemEla(game.imagem_ela ?? null);
+          setSolicitarCamera(!!game.solicitar_camera);
         }
       } else {
         const rascunho = await GameService.obterRascunho();
@@ -52,6 +89,9 @@ export default function CriarEditarGame() {
           setFormato(rascunho.formato || 'casal');
           setPapeis(PAPEIS_PADRAO.map((p, i) => rascunho.papeis?.[i] ?? p));
           setPontuam(rascunho.pontuam ?? []);
+          setImagemEle(rascunho.imagem_ele ?? null);
+          setImagemEla(rascunho.imagem_ela ?? null);
+          setSolicitarCamera(!!rascunho.solicitar_camera);
         }
       }
     };
@@ -60,18 +100,7 @@ export default function CriarEditarGame() {
 
   const handleVoltar = async () => {
     if (!isEdicao) {
-      const dadosAtuais: Partial<HotGame> = {
-        titulo,
-        descricao,
-        imagem: imagemUrl,
-        itens: itens.split(',').map(i => i.trim()).filter(i => i),
-        nivel,
-        pontos: Number(pontos) || 0,
-        indicado,
-        formato,
-        papeis: papeis.slice(0, VAGAS[formato]),
-        pontuam: pontuam.filter(n => n <= VAGAS[formato])
-      };
+      const dadosAtuais: Partial<HotGame> = dadosDoFormulario();
       await GameService.salvarRascunho(dadosAtuais);
     }
     router.replace('/admin/dashboard');
@@ -95,33 +124,77 @@ export default function CriarEditarGame() {
     }
   };
 
-  const handleFileChange = async (event: any) => {
+  const avisarErroUpload = (mensagem: string) => {
+    if (Platform.OS === 'web') window.alert(`Erro no upload: ${mensagem}`);
+    else Alert.alert("Erro no Upload", mensagem);
+  };
+
+  // Web: arquivo escolhido no <input type="file">
+  const handleFileChange = (destino: Destino) => async (event: any) => {
     const file = event.target.files[0];
     if (!file) return;
 
     try {
-      setUploading(true);
-      const url = await GameService.uploadImagem(file);
-      setImagemUrl(url);
+      setUploading(destino);
+      setters[destino](await GameService.uploadImagem(file));
     } catch (error: any) {
-      Alert.alert("Erro no Upload", error.message);
+      avisarErroUpload(error.message);
     } finally {
-      setUploading(false);
+      setUploading(null);
+      event.target.value = ''; // permite escolher o mesmo arquivo de novo
     }
   };
 
-  const selecionarImagemMobile = async () => {
+  // Celular: galeria
+  const selecionarImagemMobile = async (destino: Destino) => {
     try {
       const imagem = await escolherDaGaleria();
       if (!imagem) return;
-      setUploading(true);
-      setImagemUrl(await GameService.uploadBytes(imagem.bytes, imagem.ext, imagem.contentType));
+      setUploading(destino);
+      setters[destino](await GameService.uploadBytes(imagem.bytes, imagem.ext, imagem.contentType));
     } catch (error: any) {
-      Alert.alert("Erro no Upload", error.message);
+      avisarErroUpload(error.message);
     } finally {
-      setUploading(false);
+      setUploading(null);
     }
   };
+
+  const campoImagem = (destino: Destino, url: string | null, textoBotao: string) => (
+    <View style={styles.uploadContainer}>
+      {url && (
+        <View style={styles.previewContainer}>
+          <Image source={{ uri: url }} style={styles.previewImage} />
+          <TouchableOpacity onPress={() => setters[destino](null)} style={styles.btnRemoverImagem}>
+            <Text style={styles.txtRemoverImagem}>Remover Imagem</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {Platform.OS === 'web' ? (
+        <input
+          type="file"
+          accept="image/*"
+          onChange={handleFileChange(destino)}
+          disabled={!!uploading}
+          style={{
+            color: '#fff',
+            marginTop: 10,
+            padding: 10,
+            backgroundColor: '#1E1E1E',
+            borderRadius: 8,
+            width: '100%',
+            opacity: uploading ? 0.5 : 1,
+            border: 'none'
+          }}
+        />
+      ) : (
+        <TouchableOpacity style={styles.btnUpload} onPress={() => selecionarImagemMobile(destino)} disabled={!!uploading}>
+          <Text style={styles.txtBtnUpload}>{uploading === destino ? 'Enviando...' : textoBotao}</Text>
+        </TouchableOpacity>
+      )}
+      {uploading === destino && <Text style={styles.txtUploading}>Fazendo upload para o Supabase...</Text>}
+    </View>
+  );
 
   const salvar = async () => {
     if (!titulo || !descricao) {
@@ -148,18 +221,9 @@ export default function CriarEditarGame() {
     const horaFormatada = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
     const gameData: HotGame = {
-      titulo,
-      descricao,
-      imagem: imagemUrl,
+      ...dadosDoFormulario(),
       data: dataISO,
       hora: horaFormatada,
-      itens: itens.split(',').map(i => i.trim()).filter(i => i),
-      nivel,
-      pontos: Number(pontos) || 0,
-      indicado,
-      formato,
-      papeis: papeis.slice(0, VAGAS[formato]),
-      pontuam: pontuam.filter(n => n <= VAGAS[formato])
     };
 
     try {
@@ -237,41 +301,39 @@ export default function CriarEditarGame() {
           })}
         </View>
 
-        <Text style={styles.label}>Imagem (Upload)</Text>
-        <View style={styles.uploadContainer}>
-          {imagemUrl && (
-            <View style={styles.previewContainer}>
-              <Image source={{ uri: imagemUrl }} style={styles.previewImage} />
-              <TouchableOpacity onPress={() => setImagemUrl(null)} style={styles.btnRemoverImagem}>
-                <Text style={styles.txtRemoverImagem}>Remover Imagem</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          
-          {Platform.OS === 'web' ? (
-            <input 
-              type="file" 
-              accept="image/*" 
-              onChange={handleFileChange} 
-              disabled={uploading}
-              style={{ 
-                color: '#fff', 
-                marginTop: 10, 
-                padding: 10, 
-                backgroundColor: '#1E1E1E', 
-                borderRadius: 8, 
-                width: '100%', 
-                opacity: uploading ? 0.5 : 1,
-                border: 'none'
-              }} 
-            />
-          ) : (
-            <TouchableOpacity style={styles.btnUpload} onPress={selecionarImagemMobile} disabled={uploading}>
-              <Text style={styles.txtBtnUpload}>{uploading ? 'Enviando...' : 'Selecionar Imagem'}</Text>
-            </TouchableOpacity>
-          )}
-          {uploading && <Text style={styles.txtUploading}>Fazendo upload para o Supabase...</Text>}
-        </View>
+        {/* Foto de exemplo de pose para cada pessoa marcada acima */}
+        {precisaEle && (
+          <>
+            <Text style={styles.label}>Foto de exemplo dele (pose)</Text>
+            {campoImagem('ele', imagemEle, 'Selecionar foto dele')}
+          </>
+        )}
+        {precisaEla && (
+          <>
+            <Text style={styles.label}>Foto de exemplo dela (pose)</Text>
+            {campoImagem('ela', imagemEla, 'Selecionar foto dela')}
+          </>
+        )}
+        {!precisaEle && !precisaEla && (
+          <Text style={styles.dica}>Marque acima quem ganha os pontos para adicionar a foto de exemplo dele ou dela.</Text>
+        )}
+
+        <TouchableOpacity
+          style={[styles.checkCamera, solicitarCamera && styles.nivelAtivo]}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: solicitarCamera }}
+          onPress={() => setSolicitarCamera(v => !v)}
+        >
+          <Text style={[styles.nivelTxt, solicitarCamera && styles.nivelTxtAtivo]}>
+            {solicitarCamera ? '☑' : '☐'} 📷 Solicitar câmera
+          </Text>
+        </TouchableOpacity>
+        <Text style={styles.dica}>
+          Quem precisa aceitar o desafio tira uma foto, com a foto de exemplo no canto da câmera, e envia para completar.
+        </Text>
+
+        <Text style={styles.label}>Imagem do card (opcional)</Text>
+        {campoImagem('card', imagemUrl, 'Selecionar Imagem')}
 
         <Text style={styles.label}>Itens (separados por vírgula)</Text>
         <TextInput 
@@ -346,11 +408,11 @@ export default function CriarEditarGame() {
           placeholderTextColor="#999" 
         />
 
-        <TouchableOpacity style={styles.botaoSalvar} onPress={salvar} disabled={uploading}>
-          <Text style={styles.textoSalvar}>{uploading ? 'Salvando...' : 'Salvar Jogo'}</Text>
+        <TouchableOpacity style={styles.botaoSalvar} onPress={salvar} disabled={!!uploading}>
+          <Text style={styles.textoSalvar}>{uploading ? 'Aguarde o upload...' : 'Salvar Jogo'}</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.botaoCancelar} onPress={handleCancelar} disabled={uploading}>
+        <TouchableOpacity style={styles.botaoCancelar} onPress={handleCancelar} disabled={!!uploading}>
           <Text style={styles.textoCancelar}>Cancelar e Limpar Tudo</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -426,6 +488,17 @@ const styles = StyleSheet.create({
   nivelTxt: { color: '#aaa', fontWeight: 'bold' },
   nivelTxtAtivo: { color: '#fff' },
   tag: { color: '#fff', fontWeight: 'bold', width: 40, alignSelf: 'center' },
+  dica: { color: '#888', fontSize: 12, marginBottom: 12 },
+  checkCamera: {
+    backgroundColor: '#1E1E1E',
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#333',
+    marginTop: 5,
+    marginBottom: 6,
+  },
   botaoSalvar: { 
     backgroundColor: '#e91e63', 
     padding: 18, 
@@ -436,4 +509,4 @@ const styles = StyleSheet.create({
   textoSalvar: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
   botaoCancelar: { padding: 18, alignItems: 'center', marginTop: 10, marginBottom: 40 },
   textoCancelar: { color: '#aaa', fontSize: 16, textDecorationLine: 'underline' },
-});
+});

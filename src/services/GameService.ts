@@ -18,6 +18,9 @@ export interface HotGame {
   formato: Formato;
   papeis: Papel[];
   pontuam?: number[]; // tags que ganham pontos: [3] = só o P3
+  imagem_ele?: string | null; // foto de exemplo de pose para ele
+  imagem_ela?: string | null; // foto de exemplo de pose para ela
+  solicitar_camera?: boolean; // quem responde precisa tirar uma foto
   created_at?: string;
 }
 
@@ -144,4 +147,4 @@ export const GameService = {
   }
 
   
-};
+};

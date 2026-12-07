@@ -19,7 +19,8 @@
           "microphonePermission": "Permita $(PRODUCT_NAME) acessar seu microfone.",
           "recordAudioAndroid": true
         }
-      ]
+      ],
+      "expo-router"
     ],
     "ios": {
       "supportsTablet": true

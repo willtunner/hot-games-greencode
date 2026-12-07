@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Modal, Image, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ParticipanteService } from '../../services/ParticipanteService';
 import { AuthService } from '../../services/AuthService';
@@ -10,6 +10,8 @@ import { CartaDesafio } from '@/components/games/CartaDesafio';
 import { HeaderJogador } from '@/components/games/HeaderJogador';
 import { CardParceiro } from '@/components/games/CardParceiro';
 import { preencherTags } from '../../services/tags';
+import { CameraDesafio } from '@/components/games/CameraDesafio';
+import { Midia, MidiaService } from '../../services/MidiaService';
 
 export default function HotGame() {
   const router = useRouter();
@@ -22,6 +24,18 @@ export default function HotGame() {
   const [jogo, setJogo] = useState<EstadoJogo | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
+  const [cameraAberta, setCameraAberta] = useState(false);
+  // Fotos de desafio enviadas pelos outros que esta pessoa ainda não viu
+  const [fotosNovas, setFotosNovas] = useState<Midia[]>([]);
+  const [fotoAberta, setFotoAberta] = useState<Midia | null>(null);
+  const fotosConhecidas = useRef<Set<string>>(new Set());
+  const fotosCarregadas = useRef(false);
+  // Depois que o último joga o dado, a tela do dado fica 5s com glow no vencedor
+  const [quemComeca, setQuemComeca] = useState<string | null>(null);
+  const [destaqueDado, setDestaqueDado] = useState<string[]>([]);
+  const viuDado = useRef(false);
+  const esperaDado = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const brilhoDado = useRef(new Animated.Value(0.35)).current;
 
   useEffect(() => {
     const carregar = async () => {
@@ -65,7 +79,27 @@ export default function HotGame() {
     try {
       const sala = await JogoService.sala(salaId);
       setJogadores(sala.dados_jogadores);
-      if (sala.vencedor !== null) aplicar(await JogoService.estado(salaId));
+      if (sala.vencedor === null) {
+        viuDado.current = true; // ainda na fase do dado
+        return;
+      }
+      const estado = await JogoService.estado(salaId);
+      if (viuDado.current) {
+        // Acabou de sair o resultado: destaca o vencedor do dado para todos e segura 5s
+        viuDado.current = false;
+        const vencedorId = sala.dados_jogadores[sala.vencedor]?.id ?? null;
+        setDestaqueDado(vencedorId ? [vencedorId] : []);
+        setQuemComeca(vencedorId);
+        esperaDado.current = setTimeout(() => {
+          esperaDado.current = null;
+          setQuemComeca(null);
+          setDestaqueDado([]);
+          aplicar(estado);
+        }, 5000);
+        return;
+      }
+      if (esperaDado.current) return; // ainda mostrando o resultado do dado
+      aplicar(estado);
     } catch (error: any) {
       if (error.message === 'Sala indisponível.') {
         // Excluída por quem a criou
@@ -84,8 +118,68 @@ export default function HotGame() {
     sincronizar();
     // Garantia caso o aviso em tempo real não chegue
     const intervalo = setInterval(sincronizar, 3000);
-    return () => { clearInterval(intervalo); parar(); };
+    return () => {
+      clearInterval(intervalo);
+      parar();
+      if (esperaDado.current) clearTimeout(esperaDado.current);
+      esperaDado.current = null;
+      viuDado.current = false;
+    };
   }, [salaId, sincronizar]);
+
+  // Procura fotos novas da sala. As que já existiam quando a tela abriu não são avisadas.
+  const verificarFotos = useCallback(async () => {
+    if (!salaId || !meuId) return;
+    try {
+      const { ids, novas } = await MidiaService.novas(salaId, fotosConhecidas.current);
+      if (!fotosCarregadas.current) {
+        ids.forEach(id => fotosConhecidas.current.add(id));
+        fotosCarregadas.current = true;
+        return;
+      }
+      novas.forEach(m => fotosConhecidas.current.add(m.id));
+      const deOutros = novas.filter(m => m.user_id !== meuId);
+      // Duas verificações ao mesmo tempo podem achar a mesma foto: não repete na fila
+      if (deOutros.length) setFotosNovas(fila => [...fila, ...deOutros.filter(m => !fila.some(f => f.id === m.id))]);
+    } catch (error) {
+      console.error(error);
+    }
+  }, [salaId, meuId]);
+
+  useEffect(() => {
+    if (!salaId || !meuId) return;
+    fotosConhecidas.current = new Set();
+    fotosCarregadas.current = false;
+    setFotosNovas([]);
+    verificarFotos();
+    const intervalo = setInterval(verificarFotos, 3000);
+    return () => clearInterval(intervalo);
+  }, [salaId, meuId, verificarFotos]);
+
+  // Quando o jogo muda (ex.: alguém aceitou com foto), confere na hora
+  const versaoJogo = jogo?.versao;
+  useEffect(() => {
+    if (versaoJogo !== undefined) verificarFotos();
+  }, [versaoJogo, verificarFotos]);
+
+  const fecharFoto = () => {
+    setFotoAberta(null);
+    setFotosNovas(fila => fila.slice(1)); // próxima foto, ou volta para o jogo
+  };
+
+  // Glow amarelo pulsando enquanto mostra o resultado do dado
+  const temDestaque = destaqueDado.length > 0;
+  useEffect(() => {
+    if (!temDestaque) return;
+    const pulso = Animated.loop(
+      Animated.sequence([
+        Animated.timing(brilhoDado, { toValue: 1, duration: 450, useNativeDriver: true }),
+        Animated.timing(brilhoDado, { toValue: 0.35, duration: 450, useNativeDriver: true }),
+      ])
+    );
+    pulso.start();
+    return () => pulso.stop();
+  }, [temDestaque, brilhoDado]);
 
   const executar = async (acao: () => Promise<unknown>) => {
     setOcupado(true);
@@ -106,6 +200,13 @@ export default function HotGame() {
 
   const escolher = (cartaId: string) => executar(async () => aplicar(await JogoService.escolher(salaId!, cartaId)));
   const responder = (aceitar: boolean) => executar(async () => aplicar(await JogoService.responder(salaId!, aceitar)));
+
+  // Desafio com câmera: salva a foto (vai para Mídias) e registra o aceite.
+  // A câmera continua aberta mostrando a foto enviada até a pessoa tocar em Fechar.
+  const enviarFoto = async (bytes: ArrayBuffer) => {
+    await MidiaService.enviarFotoDesafio(salaId!, meuId!, bytes);
+    aplicar(await JogoService.responder(salaId!, true));
+  };
 
   if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#e91e63" /></View>;
 
@@ -154,14 +255,43 @@ export default function HotGame() {
       <TouchableOpacity style={[styles.dado, !!eu?.dado && { opacity: 0.5 }]} onPress={jogarDado} disabled={ocupado || !!eu?.dado}>
         <Text style={styles.dadoTexto}>🎲</Text>
       </TouchableOpacity>
-      {jogadores.map(j => (
-        <Text key={j.id} style={styles.placar}>{j.nickname}: {j.dado ? `🎲 ${j.dado}` : 'ainda não jogou'}</Text>
-      ))}
-      {!!eu?.dado && <Text style={styles.subtitulo}>Você tirou {eu.dado}. Aguardando {semDado || 'o resultado'}...</Text>}
+      {jogadores.map(j => {
+        const texto = `${j.nickname}: ${j.dado ? `🎲 ${j.dado}` : 'ainda não jogou'}`;
+        if (!destaqueDado.includes(j.id!)) return <Text key={j.id} style={styles.placar}>{texto}</Text>;
+        // Vencedor do dado: glow amarelo
+        return (
+          <View key={j.id} style={styles.destaqueDado}>
+            <Animated.View pointerEvents="none" style={[styles.glowDado, { opacity: brilhoDado }]} />
+            <Text style={[styles.placar, styles.placarDestaque]}>🏆 {texto}</Text>
+          </View>
+        );
+      })}
+      {quemComeca ? (
+        <Text style={[styles.resultado, { marginTop: 16 }]}>
+          {quemComeca === meuId ? 'Você tirou o maior número e começa!' : `${nomeDe(quemComeca)} tirou o maior número e começa!`}
+        </Text>
+      ) : (
+        !!eu?.dado && <Text style={styles.subtitulo}>Você tirou {eu.dado}. Aguardando {semDado || 'o resultado'}...</Text>
+      )}
+    </View>
+  );
+
+  // Outra pessoa completou um desafio com foto: mostra antes de seguir o jogo
+  const renderFotoNova = (m: Midia) => (
+    <View style={styles.aviso}>
+      <Text style={styles.titulo}>📷 {m.nickname || 'Alguém'} completou o desafio</Text>
+      <Text style={styles.subtitulo}>
+        “{preencherTags(m.titulo, jogadores, m.papeis)}” · {m.pontos} pontos
+      </Text>
+      <TouchableOpacity style={[styles.btnPrimario, { alignSelf: 'stretch' }]} onPress={() => setFotoAberta(m)}>
+        <Text style={styles.txtBtn}>Ver desafio</Text>
+      </TouchableOpacity>
+      {fotosNovas.length > 1 && <Text style={styles.placar}>+{fotosNovas.length - 1} foto(s) depois desta</Text>}
     </View>
   );
 
   const renderJogo = () => {
+    if (fotosNovas.length) return renderFotoNova(fotosNovas[0]);
     if (!jogo) return renderDado();
 
     if (jogo.fase === 'fim') return aviso('Fim das cartas', 'Não há desafios disponíveis para esta formação.');
@@ -193,11 +323,14 @@ export default function HotGame() {
     const devoResponder = respondem.includes(eu_) && !jogo.aceites.includes(eu_);
     const possoSairFora = !devoResponder && !minhaVez && !!jogo.envolvidos?.includes(eu_);
     const faltam = respondem.filter(id => !jogo.aceites.includes(id)).map(nomeDe).join(', ');
+    const pedeFoto = !!jogo.escolhida.solicitar_camera;
 
     return (
       <>
         <Text style={styles.titulo}>{minhaVez ? 'Desafio enviado' : `${nomeVez} escolheu um desafio`}</Text>
-        <Text style={styles.subtitulo}>{devoResponder ? 'Você topa?' : `Aguardando ${faltam} responder...`}</Text>
+        <Text style={styles.subtitulo}>
+          {devoResponder ? (pedeFoto ? 'Você topa? Ao aceitar, tire a foto do desafio 📷' : 'Você topa?') : `Aguardando ${faltam} responder...`}
+        </Text>
         <View style={styles.cartas}>
           <CartaDesafio carta={jogo.escolhida} jogadores={jogadores}>
             {devoResponder && (
@@ -205,9 +338,15 @@ export default function HotGame() {
                 <TouchableOpacity style={[styles.btnSecundario, ocupado && { opacity: 0.5 }]} onPress={() => responder(false)} disabled={ocupado}>
                   <Text style={styles.txtSecundario}>Rejeitar</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.btnPrimario, styles.flex, ocupado && { opacity: 0.5 }]} onPress={() => responder(true)} disabled={ocupado}>
-                  <Text style={styles.txtBtn}>Aceitar</Text>
-                </TouchableOpacity>
+                {pedeFoto ? (
+                  <TouchableOpacity style={[styles.btnPrimario, styles.flex, ocupado && { opacity: 0.5 }]} onPress={() => setCameraAberta(true)} disabled={ocupado}>
+                    <Text style={styles.txtBtn}>📷 Aceitar</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity style={[styles.btnPrimario, styles.flex, ocupado && { opacity: 0.5 }]} onPress={() => responder(true)} disabled={ocupado}>
+                    <Text style={styles.txtBtn}>Aceitar</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             )}
             {possoSairFora && (
@@ -222,6 +361,15 @@ export default function HotGame() {
       </>
     );
   };
+
+  // Foto de exemplo de acordo com quem vai tirar a foto: ele vê a pose dele, ela a dela
+  const meuGenero = (meuPerfil?.genero ?? eu?.genero ?? '').toLowerCase();
+  const cartaAtual = jogo?.escolhida;
+  const poseUrl = cartaAtual
+    ? (meuGenero === 'mulher'
+        ? cartaAtual.imagem_ela || cartaAtual.imagem_ele
+        : cartaAtual.imagem_ele || cartaAtual.imagem_ela) || null
+    : null;
 
   const primeiraRodada = jogo && !jogo.ultima;
   const quemComecou = minhaVez ? 'Você começou!' : `${nomeVez} começou!`;
@@ -254,6 +402,35 @@ export default function HotGame() {
           {renderJogo()}
         </View>
       </View>
+      <CameraDesafio
+        visivel={cameraAberta}
+        poseUrl={poseUrl}
+        onFechar={() => setCameraAberta(false)}
+        onEnviar={enviarFoto}
+        onConcluir={() => setCameraAberta(false)}
+      />
+
+      {/* Foto que outra pessoa enviou no desafio */}
+      <Modal visible={!!fotoAberta} transparent animationType="fade" onRequestClose={fecharFoto}>
+        <View style={styles.fotoFundo}>
+          {fotoAberta && (
+            <>
+              <Text style={styles.fotoTitulo}>
+                {fotoAberta.nickname || 'Alguém'} · “{preencherTags(fotoAberta.titulo, jogadores, fotoAberta.papeis)}”
+              </Text>
+              {fotoAberta.url ? (
+                <Image source={{ uri: fotoAberta.url }} style={styles.fotoGrande} resizeMode="contain" />
+              ) : (
+                <Text style={styles.subtitulo}>Não foi possível carregar a foto.</Text>
+              )}
+              <Text style={styles.fotoPontos}>+{fotoAberta.pontos} pontos</Text>
+            </>
+          )}
+          <TouchableOpacity style={[styles.btnPrimario, styles.fotoFechar]} onPress={fecharFoto}>
+            <Text style={styles.txtBtn}>Fechar</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -272,6 +449,12 @@ const styles = StyleSheet.create({
   dado: { backgroundColor: '#e91e63', width: 120, height: 120, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   dadoTexto: { fontSize: 64 },
   placar: { color: '#ccc', fontSize: 15, marginTop: 4 },
+  destaqueDado: { marginTop: 8, paddingHorizontal: 18, paddingVertical: 6, borderRadius: 20 },
+  glowDado: {
+    ...StyleSheet.absoluteFillObject, borderRadius: 20, borderWidth: 2, borderColor: '#ffd600',
+    backgroundColor: 'rgba(255,214,0,0.12)', boxShadow: '0 0 18px 4px #ffd600',
+  },
+  placarDestaque: { color: '#ffd600', fontWeight: 'bold', fontSize: 17, marginTop: 0 },
   cartas: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   respostas: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 },
@@ -279,4 +462,9 @@ const styles = StyleSheet.create({
   btnSecundario: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 16, borderWidth: 1, borderColor: '#555' },
   txtBtn: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
   txtSecundario: { color: '#ccc', fontSize: 16, fontWeight: 'bold' },
-});
+  fotoFundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', justifyContent: 'center', alignItems: 'center', padding: 16 },
+  fotoTitulo: { color: '#fff', fontSize: 17, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 },
+  fotoGrande: { width: '100%', height: '70%' },
+  fotoPontos: { color: '#e91e63', fontSize: 16, fontWeight: 'bold', marginTop: 10 },
+  fotoFechar: { alignSelf: 'stretch', maxWidth: 480, width: '100%' },
+});

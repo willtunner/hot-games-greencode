@@ -85,6 +85,12 @@ export default function Games() {
               <Text style={styles.txtBotao}>Abrir sala</Text>
             </TouchableOpacity>
             <TouchableOpacity
+              style={styles.midias}
+              onPress={() => router.push({ pathname: '/midias', params: { salaId: item.id } })}
+            >
+              <Text style={styles.txtBotao}>📷 Mídias</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
               style={[styles.botao, ocupada === item.id && { opacity: 0.5 }]}
               onPress={() => confirmar(item)}
               disabled={!!ocupada}
@@ -108,6 +114,7 @@ const styles = StyleSheet.create({
   info: { color: '#aaa', marginTop: 5 },
   botao: { backgroundColor: '#b71c1c', padding: 12, borderRadius: 8, alignItems: 'center', marginTop: 12 },
   abrir: { backgroundColor: '#e91e63', padding: 12, borderRadius: 8, alignItems: 'center', marginTop: 12 },
+  midias: { backgroundColor: '#333', padding: 12, borderRadius: 8, alignItems: 'center', marginTop: 12, borderWidth: 1, borderColor: '#e91e63' },
   txtBotao: { color: '#fff', fontWeight: 'bold' },
   vazio: { color: '#aaa', textAlign: 'center', marginTop: 20 },
   erro: { color: '#ffb300', textAlign: 'center', marginBottom: 15 },
