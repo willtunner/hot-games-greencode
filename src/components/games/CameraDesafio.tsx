@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, Image, Modal, StyleSheet, TouchableOpacity, ActivityIndicator,
-  PanResponder, Platform, PixelRatio, ScrollView, LayoutChangeEvent,
+  PanResponder, Platform, PixelRatio, ScrollView, LayoutChangeEvent, TouchableWithoutFeedback,
 } from 'react-native';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { captureRef } from 'react-native-view-shot';
@@ -123,6 +123,7 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
   const [contagem, setContagem] = useState<number | null>(null);
   // Som do disparo: começa desligado (respeita o celular no mudo); a pessoa pode ligar
   const [somAtivo, setSomAtivo] = useState(false);
+  const [poseAberta, setPoseAberta] = useState(false); // foto de exemplo ampliada
 
   useEffect(() => {
     AsyncStorage.getItem(CHAVE_SOM).then(v => setSomAtivo(v === '1')).catch(() => {});
@@ -151,6 +152,7 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
 
   const zerar = () => {
     setContagem(null);
+    setPoseAberta(false);
     setEtapa('camera');
     setFoto(null);
     setEmojis([]);
@@ -289,10 +291,15 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
           <Text style={styles.iconeSom}>{somAtivo ? '🔊' : '🔇'}</Text>
         </TouchableOpacity>
         {!!poseUrl && (
-          <View style={styles.pose}>
+          <TouchableOpacity
+            style={styles.pose}
+            onPress={() => setPoseAberta(true)}
+            activeOpacity={0.8}
+            accessibilityLabel="Ampliar a foto de exemplo"
+          >
             <Image source={{ uri: poseUrl }} style={styles.poseImagem} resizeMode="cover" />
-            <Text style={styles.poseTexto}>Exemplo</Text>
-          </View>
+            <Text style={styles.poseTexto}>🔍 Exemplo</Text>
+          </TouchableOpacity>
         )}
         {/* Contagem do temporizador */}
         {contagem !== null && contagem > 0 && (
@@ -429,6 +436,21 @@ export function CameraDesafio({ visivel, poseUrl, onFechar, onEnviar, onConcluir
         {etapa === 'enviada' && telaEnviada()}
         {!!erro && <Text style={styles.erro}>{erro}</Text>}
       </View>
+
+      {/* Foto de exemplo ampliada: toque fora da imagem para fechar */}
+      <Modal visible={poseAberta && !!poseUrl} transparent animationType="fade" onRequestClose={() => setPoseAberta(false)}>
+        <TouchableWithoutFeedback onPress={() => setPoseAberta(false)} accessibilityLabel="Fechar a foto de exemplo">
+          <View style={styles.poseFundo}>
+            {/* Toque na própria imagem não fecha */}
+            <TouchableWithoutFeedback onPress={() => {}}>
+              <View style={styles.poseGrande}>
+                <Image source={{ uri: poseUrl ?? undefined }} style={styles.poseImagem} resizeMode="contain" />
+              </View>
+            </TouchableWithoutFeedback>
+            <Text style={styles.poseDica}>Toque fora da imagem para fechar</Text>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
     </Modal>
   );
 }
@@ -444,6 +466,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden', borderWidth: 2, borderColor: '#e91e63', backgroundColor: '#111',
   },
   poseImagem: { width: '100%', height: '100%' },
+  poseFundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  poseGrande: { width: '100%', height: '75%', borderRadius: 12 },
+  poseDica: { color: '#ccc', marginTop: 14, fontSize: 14 },
   poseTexto: {
     position: 'absolute', bottom: 0, left: 0, right: 0, textAlign: 'center',
     color: '#fff', fontSize: 11, fontWeight: 'bold', backgroundColor: 'rgba(0,0,0,0.55)', paddingVertical: 2,
