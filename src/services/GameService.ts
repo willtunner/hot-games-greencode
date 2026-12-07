@@ -38,6 +38,27 @@ export const GameService = {
     }
   },
 
+  // Uma página da lista do admin, já filtrada pelo título no banco
+  listarPagina: async (pagina: number, porPagina: number, busca = ''): Promise<{ itens: HotGame[]; total: number }> => {
+    const inicio = (pagina - 1) * porPagina;
+    let consulta = supabase.from('hot_games').select('*', { count: 'exact' });
+    const termo = busca.trim();
+    if (termo) {
+      // % e _ digitados contam como texto, não como curinga
+      consulta = consulta.ilike('titulo', `%${termo.replace(/[\\%_]/g, c => `\\${c}`)}%`);
+    }
+    const { data, error, count } = await consulta
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(inicio, inicio + porPagina - 1);
+    if (error) {
+      // Página além do fim (ex.: depois de excluir o último item dela)
+      if (error.code === 'PGRST103') return { itens: [], total: count ?? 0 };
+      throw new Error(error.message);
+    }
+    return { itens: data || [], total: count ?? 0 };
+  },
+
   criar: async (game: HotGame) => {
     const { error } = await supabase
       .from('hot_games')

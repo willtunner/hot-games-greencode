@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { InputCustomizado } from '../../components/ui/InputCustomizado';
 import { RadioGroup } from '../../components/ui/RadioGroup';
 import { AuthService } from '../../services/AuthService';
@@ -15,6 +15,9 @@ const OPCOES_ORIENTACAO = [
 
 export default function LoginScreen() {
   const router = useRouter();
+  // Veio da área administrativa sem estar logado
+  const { voltar } = useLocalSearchParams<{ voltar?: string }>();
+  const vemDoAdmin = voltar === 'admin';
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
 
@@ -42,7 +45,7 @@ export default function LoginScreen() {
       setLoading(true);
       if (isLogin) {
         await AuthService.login(email, senha);
-        router.replace('/');
+        router.replace(vemDoAdmin ? '/admin' : '/');
       } else {
         const resultado = await AuthService.cadastrar(
           nome, nickname, Number(idade), orientacao, genero, email, senha
@@ -70,7 +73,8 @@ export default function LoginScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.contentWrapper}>
         <Text style={styles.titulo}>{isLogin ? 'Login' : 'Criar Conta'}</Text>
-        
+        {vemDoAdmin && <Text style={styles.aviso}>Faça login para acessar a área administrativa.</Text>}
+
         <View style={styles.form}>
           {!isLogin && (
             <>
@@ -113,6 +117,7 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, backgroundColor: '#121212', justifyContent: 'center', padding: 20 },
   contentWrapper: { width: '100%', maxWidth: 400, alignSelf: 'center' },
   titulo: { fontSize: 32, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 40 },
+  aviso: { color: '#ffb300', textAlign: 'center', marginTop: -24, marginBottom: 24 },
   form: { backgroundColor: '#1E1E1E', padding: 20, borderRadius: 12 },
   label: { fontSize: 14, fontWeight: 'bold', color: '#fff', marginBottom: 5, marginTop: 5 },
   botao: { backgroundColor: '#e91e63', padding: 16, borderRadius: 8, alignItems: 'center', marginTop: 20 },

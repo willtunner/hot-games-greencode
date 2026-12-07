@@ -1,22 +1,31 @@
-import React, { useState, useCallback, useRef } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  FlatList, 
-  TouchableOpacity, 
-  Alert, 
-  Modal, 
-  Image, 
-  ScrollView, 
+import React, { useState, useCallback, useRef, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  Modal,
+  Image,
+  ScrollView,
   Platform,
-  RefreshControl
+  RefreshControl,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { GameService, HotGame } from '../../services/GameService';
 
+const TAMANHOS = [10, 30, 50, 100];
+const MIN_BUSCA = 3;
+
 export default function AdminDashboard() {
   const [games, setGames] = useState<HotGame[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(10);
+  const [busca, setBusca] = useState(''); // o que está digitado
+  const [buscaAplicada, setBuscaAplicada] = useState(''); // o que foi mandado ao banco
   const [selectedGame, setSelectedGame] = useState<HotGame | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const router = useRouter();
@@ -25,25 +34,58 @@ export default function AdminDashboard() {
 
   // Ref para controlar o timer do clique duplo (Tipagem correta para React Native)
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Só a resposta do pedido mais recente vale (evita uma busca antiga sobrescrever a nova)
+  const ultimoPedido = useRef(0);
 
-  const carregarGames = async () => {
+  const carregarGames = useCallback(async () => {
+    const pedido = ++ultimoPedido.current;
+    setCarregando(true);
     try {
-      const data = await GameService.listarTodos();
-      setGames(data);
+      const { itens, total: qtd } = await GameService.listarPagina(pagina, porPagina, buscaAplicada);
+      if (pedido !== ultimoPedido.current) return;
+      setGames(itens);
+      setTotal(qtd);
       setErro('');
     } catch (error: any) {
+      if (pedido !== ultimoPedido.current) return;
       setErro(error.message);
     } finally {
-      setCarregando(false);
+      if (pedido === ultimoPedido.current) setCarregando(false);
     }
-  };
+  }, [pagina, porPagina, buscaAplicada]);
 
-  // Recarrega sempre que a tela volta a aparecer
+  // Carrega ao abrir a tela, ao voltar para ela e sempre que página, tamanho ou busca mudam
   useFocusEffect(
     useCallback(() => {
       carregarGames();
-    }, [])
+    }, [carregarGames])
   );
+
+  // Busca pelo título a partir de 3 letras, esperando a pessoa parar de digitar
+  useEffect(() => {
+    const termo = busca.trim();
+    const aplicar = termo.length >= MIN_BUSCA ? termo : '';
+    const timer = setTimeout(() => {
+      if (aplicar !== buscaAplicada) {
+        setPagina(1);
+        setBuscaAplicada(aplicar);
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [busca, buscaAplicada]);
+
+  const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
+
+  // Se a página atual deixou de existir (ex.: excluiu o último item dela), volta para a última
+  useEffect(() => {
+    if (!carregando && pagina > totalPaginas) setPagina(totalPaginas);
+  }, [carregando, pagina, totalPaginas]);
+
+  const mudarTamanho = (tamanho: number) => {
+    if (tamanho === porPagina) return;
+    setPagina(1);
+    setPorPagina(tamanho);
+  };
 
   const handleDeletar = async (id: string) => {
     // Lógica de confirmação compatível com Web e Mobile
@@ -97,6 +139,71 @@ export default function AdminDashboard() {
     }
   };
 
+  const termoDigitado = busca.trim();
+  const buscaCurta = termoDigitado.length > 0 && termoDigitado.length < MIN_BUSCA;
+  const primeiro = total === 0 ? 0 : (pagina - 1) * porPagina + 1;
+  const ultimo = Math.min(pagina * porPagina, total);
+
+  const resumo = () => {
+    if (carregando && games.length === 0) return 'Carregando...';
+    const contagem = buscaAplicada
+      ? `${total} jogo(s) encontrado(s) para "${buscaAplicada}"`
+      : `${total} jogo(s) cadastrado(s)`;
+    return total > 0 ? `${contagem} · mostrando ${primeiro}–${ultimo}` : contagem;
+  };
+
+  const renderCard = (item: HotGame) => (
+    <TouchableOpacity
+      key={item.id}
+      style={styles.card}
+      onPress={() => handleCardPress(item)}
+      activeOpacity={0.7}
+    >
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardTitulo}>{item.titulo}</Text>
+        {item.imagem && (
+          <Image source={{ uri: item.imagem }} style={styles.cardThumb} />
+        )}
+      </View>
+      <Text style={styles.cardDesc} numberOfLines={2}>{item.descricao}</Text>
+      <Text style={styles.cardNivel}>
+        Nível: {item.nivel} | {item.pontos} pts | Indicado: {item.indicado || 'ambos'} | {item.formato || 'casal'}
+      </Text>
+
+      <View style={styles.acoes}>
+        <TouchableOpacity
+          style={styles.btnEditar}
+          onPress={() => router.push({ pathname: '/admin/criar', params: { id: item.id } })}
+        >
+          <Text style={styles.txtAcao}>Editar</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.btnExcluir} onPress={() => handleDeletar(item.id!)}>
+          <Text style={styles.txtAcao}>Excluir</Text>
+        </TouchableOpacity>
+      </View>
+    </TouchableOpacity>
+  );
+
+  const renderPaginacao = () => (
+    <View style={styles.paginacao}>
+      <TouchableOpacity
+        style={[styles.btnPagina, (pagina <= 1 || carregando) && styles.desativado]}
+        onPress={() => setPagina(p => Math.max(1, p - 1))}
+        disabled={pagina <= 1 || carregando}
+      >
+        <Text style={styles.txtPagina}>‹ Anterior</Text>
+      </TouchableOpacity>
+      <Text style={styles.infoPagina}>Página {Math.min(pagina, totalPaginas)} de {totalPaginas}</Text>
+      <TouchableOpacity
+        style={[styles.btnPagina, (pagina >= totalPaginas || carregando) && styles.desativado]}
+        onPress={() => setPagina(p => Math.min(totalPaginas, p + 1))}
+        disabled={pagina >= totalPaginas || carregando}
+      >
+        <Text style={styles.txtPagina}>Próxima ›</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -106,47 +213,56 @@ export default function AdminDashboard() {
         </TouchableOpacity>
       </View>
 
-      <Text style={styles.total}>{carregando ? 'Carregando...' : `${games.length} jogo(s) cadastrado(s)`}</Text>
+      {/* Busca pelo título */}
+      <View style={styles.buscaLinha}>
+        <TextInput
+          style={styles.buscaInput}
+          placeholder="Buscar pelo título (mín. 3 letras)"
+          placeholderTextColor="#777"
+          value={busca}
+          onChangeText={setBusca}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {!!busca && (
+          <TouchableOpacity style={styles.btnLimpar} onPress={() => setBusca('')}>
+            <Text style={styles.txtLimpar}>✕</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      {buscaCurta && <Text style={styles.dica}>Digite pelo menos {MIN_BUSCA} letras para buscar.</Text>}
+
+      {/* Itens por página */}
+      <View style={styles.tamanhos}>
+        <Text style={styles.labelTamanho}>Por página:</Text>
+        {TAMANHOS.map(t => (
+          <TouchableOpacity
+            key={t}
+            style={[styles.chip, t === porPagina && styles.chipAtivo]}
+            onPress={() => mudarTamanho(t)}
+          >
+            <Text style={[styles.txtChip, t === porPagina && styles.txtChipAtivo]}>{t}</Text>
+          </TouchableOpacity>
+        ))}
+        {carregando && games.length > 0 && <ActivityIndicator size="small" color="#e91e63" style={{ marginLeft: 8 }} />}
+      </View>
+
+      <Text style={styles.total}>{resumo()}</Text>
       {!!erro && <Text style={styles.erro}>Erro ao buscar os jogos: {erro}</Text>}
 
-      <FlatList
+      <ScrollView
         style={styles.lista}
         contentContainerStyle={styles.listaConteudo}
         refreshControl={<RefreshControl refreshing={carregando} onRefresh={carregarGames} tintColor="#e91e63" />}
-        data={games}
-        keyExtractor={(item) => item.id!}
-        renderItem={({ item }) => (
-          <TouchableOpacity 
-            style={styles.card} 
-            onPress={() => handleCardPress(item)}
-            activeOpacity={0.7}
-          >
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardTitulo}>{item.titulo}</Text>
-              {item.imagem && (
-                <Image source={{ uri: item.imagem }} style={styles.cardThumb} />
-              )}
-            </View>
-            <Text style={styles.cardDesc} numberOfLines={2}>{item.descricao}</Text>
-            <Text style={styles.cardNivel}>
-              Nível: {item.nivel} | {item.pontos} pts | Indicado: {item.indicado || 'ambos'} | {item.formato || 'casal'}
-            </Text>
-            
-            <View style={styles.acoes}>
-              <TouchableOpacity 
-                style={styles.btnEditar} 
-                onPress={() => router.push({ pathname: '/admin/criar', params: { id: item.id } })}
-              >
-                <Text style={styles.txtAcao}>Editar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.btnExcluir} onPress={() => handleDeletar(item.id!)}>
-                <Text style={styles.txtAcao}>Excluir</Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
+      >
+        {games.map(renderCard)}
+        {!carregando && games.length === 0 && (
+          <Text style={styles.vazio}>
+            {buscaAplicada ? `Nenhum jogo encontrado com "${buscaAplicada}" no título.` : 'Nenhum jogo cadastrado ainda.'}
+          </Text>
         )}
-        ListEmptyComponent={<Text style={styles.vazio}>Nenhum jogo cadastrado ainda.</Text>}
-      />
+        {total > porPagina && renderPaginacao()}
+      </ScrollView>
 
       {/* MODAL DE DETALHES DO JOGO */}
       <Modal visible={modalVisible} animationType="fade" transparent>
@@ -156,9 +272,9 @@ export default function AdminDashboard() {
               {selectedGame?.imagem && (
                 <Image source={{ uri: selectedGame.imagem }} style={styles.modalImagem} />
               )}
-              
+
               <Text style={styles.modalTitulo}>{selectedGame?.titulo}</Text>
-              
+
               <View style={styles.badgeContainer}>
                 <View style={[styles.badge, { backgroundColor: selectedGame?.nivel === 'picante' ? '#e91e63' : selectedGame?.nivel === 'moderado' ? '#ff9800' : '#4caf50' }]}>
                   <Text style={styles.badgeTexto}>{selectedGame?.nivel.toUpperCase()}</Text>
@@ -167,7 +283,7 @@ export default function AdminDashboard() {
               </View>
 
               <Text style={styles.modalDescricao}>{selectedGame?.descricao}</Text>
-              
+
               <View style={styles.modalInfoRow}>
                 <Text style={styles.modalLabel}>Criado em:</Text>
                 <Text style={styles.modalValor}>
@@ -182,8 +298,8 @@ export default function AdminDashboard() {
                 </View>
               )}
 
-              <TouchableOpacity 
-                style={styles.btnFecharModal} 
+              <TouchableOpacity
+                style={styles.btnFecharModal}
                 onPress={() => setModalVisible(false)}
               >
                 <Text style={styles.txtBtnFechar}>Fechar</Text>
@@ -202,7 +318,29 @@ const styles = StyleSheet.create({
   titulo: { fontSize: 24, color: '#fff', fontWeight: 'bold' },
   btnAdicionar: { backgroundColor: '#e91e63', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
   btnTexto: { color: '#fff', fontWeight: 'bold' },
-  
+
+  // Busca
+  buscaLinha: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1E1E1E', borderWidth: 1, borderColor: '#333', borderRadius: 8, marginBottom: 6 },
+  buscaInput: { flex: 1, color: '#fff', paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
+  btnLimpar: { paddingHorizontal: 14, paddingVertical: 10 },
+  txtLimpar: { color: '#aaa', fontSize: 16 },
+  dica: { color: '#888', fontSize: 12, marginBottom: 6 },
+
+  // Itens por página
+  tamanhos: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 6, marginBottom: 12 },
+  labelTamanho: { color: '#aaa', marginRight: 2 },
+  chip: { borderWidth: 1, borderColor: '#444', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 5 },
+  chipAtivo: { backgroundColor: '#e91e63', borderColor: '#e91e63' },
+  txtChip: { color: '#ccc', fontWeight: 'bold' },
+  txtChipAtivo: { color: '#fff' },
+
+  // Paginação
+  paginacao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 5 },
+  btnPagina: { backgroundColor: '#333', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8 },
+  txtPagina: { color: '#fff', fontWeight: 'bold' },
+  infoPagina: { color: '#aaa' },
+  desativado: { opacity: 0.4 },
+
   // Estilos do Card na Lista
   card: { backgroundColor: '#1E1E1E', padding: 15, borderRadius: 12, marginBottom: 15, borderWidth: 1, borderColor: '#333' },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 5 },
