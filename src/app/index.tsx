@@ -5,8 +5,10 @@ import {
   Alert, Image, ScrollView, TextInput, Platform
 } from "react-native";
 import { escolherDaGaleria } from '../services/imagemGaleria';
-import { BotaoMenu } from "../components/ui/BotaoMenu";
-import { OnlineBadge } from "../components/ui/OnlineBadge";
+import { BotaoHome } from "../components/home/BotaoHome";
+import { FundoHome } from "../components/home/FundoHome";
+import { CabecalhoHome } from "../components/home/CabecalhoHome";
+import { ICONES_HOME } from "../components/home/imagensHome";
 import { AuthService } from '../services/AuthService';
 import { ProfileService, Perfil } from '../services/ProfileService';
 import { useAmizades } from '../hooks/useAmizades';
@@ -195,39 +197,56 @@ export default function Index() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <Text style={styles.titulo}>Jogo de Casais</Text>
-      <View style={styles.menu}>
-        <BotaoMenu titulo="Casal" onPress={handleCasalClick} />
-        <BotaoMenu titulo="Trio" onPress={() => isLoggedIn ? router.push('/trio/tipo') : router.push('/online/login')} />
-        <BotaoMenu titulo="Casais" onPress={() => abrirGrupo('casais')} />
+      {/* Fundo escuro com halos rosa/vinho */}
+      <FundoHome />
 
-        <View style={styles.onlineButtonWrapper}>
-          <BotaoMenu titulo={isLoggedIn ? "Meu Perfil" : "Online"} onPress={handleOnlineClick} />
-          {isLoggedIn && <OnlineBadge />}
-          {totalPedidos > 0 && (
-            <View style={styles.badgePedidos}>
-              <Text style={styles.txtBtn}>{totalPedidos}</Text>
-            </View>
+      <ScrollView contentContainerStyle={styles.conteudo} showsVerticalScrollIndicator={false}>
+        {/* Corações neon + "Jogo de Casais" */}
+        <CabecalhoHome />
+
+        {/* Os 7 botões, na ordem da referência */}
+        <View style={styles.menu}>
+          <BotaoHome titulo="Casal" icone={ICONES_HOME.casal.fonte} proporcaoIcone={ICONES_HOME.casal.proporcao} onPress={handleCasalClick} />
+          <BotaoHome
+            titulo="Trisal"
+            icone={ICONES_HOME.trisal.fonte}
+            proporcaoIcone={ICONES_HOME.trisal.proporcao}
+            onPress={() => isLoggedIn ? router.push('/trio/tipo') : router.push('/online/login')}
+          />
+          <BotaoHome titulo="Casais" icone={ICONES_HOME.casais.fonte} proporcaoIcone={ICONES_HOME.casais.proporcao} onPress={() => abrirGrupo('casais')} />
+
+          {/* Logado: "Meu Perfil" com ponto verde e nº de pedidos de amizade */}
+          <BotaoHome
+            titulo={isLoggedIn ? "Meu Perfil" : "Entrar"}
+            icone={ICONES_HOME.perfil.fonte}
+            proporcaoIcone={ICONES_HOME.perfil.proporcao}
+            onPress={handleOnlineClick}
+            online={isLoggedIn}
+            contador={totalPedidos}
+          />
+
+          <BotaoHome
+            titulo="Games"
+            icone={ICONES_HOME.games.fonte}
+            proporcaoIcone={ICONES_HOME.games.proporcao}
+            onPress={() => router.push(isLoggedIn ? "/games" : "/online/login")}
+          />
+
+          {/* Nº de pedidos de cônjuge esperando resposta */}
+          <BotaoHome
+            titulo="Configurações"
+            icone={ICONES_HOME.configuracao.fonte}
+            proporcaoIcone={ICONES_HOME.configuracao.proporcao}
+            onPress={() => router.push('/configuracoes')}
+            contador={pedidosConjuge}
+          />
+
+          {/* Só aparece para quem tem role = 'admin' na tabela profiles */}
+          {perfil?.role === 'admin' && (
+            <BotaoHome titulo="Admin" icone={ICONES_HOME.admin.fonte} proporcaoIcone={ICONES_HOME.admin.proporcao} onPress={() => router.push("/admin")} />
           )}
         </View>
-
-        <BotaoMenu
-          titulo="Games"
-          onPress={() => router.push(isLoggedIn ? "/games" : "/online/login")}
-        />
-
-        <View style={styles.onlineButtonWrapper}>
-          <BotaoMenu titulo="Configurações" onPress={() => router.push('/configuracoes')} />
-          {/* Pedido de cônjuge esperando resposta */}
-          {pedidosConjuge > 0 && (
-            <View style={styles.badgePedidos}>
-              <Text style={styles.txtBtn}>{pedidosConjuge}</Text>
-            </View>
-          )}
-        </View>
-        {/* Só aparece para quem tem role = 'admin' na tabela profiles */}
-        {perfil?.role === 'admin' && <BotaoMenu titulo="Admin" onPress={() => router.push("/admin")} />}
-      </View>
+      </ScrollView>
 
       {/* MODAL DE PERFIL E AMIGOS */}
       <Modal visible={modalVisible} transparent animationType="slide">
@@ -309,11 +328,10 @@ export default function Index() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#121212", padding: 20, justifyContent: "center" },
-  titulo: { fontSize: 32, color: "#fff", fontWeight: "bold", textAlign: "center", marginBottom: 40 },
-  menu: { width: "100%", maxWidth: 400, alignSelf: "center" },
-
-  onlineButtonWrapper: { position: 'relative', width: '100%', marginBottom: 15 },
+  container: { flex: 1, backgroundColor: "#090608" },
+  // Conteúdo colado no topo: logo/título perto do topo e botões logo abaixo
+  conteudo: { flexGrow: 1, justifyContent: "flex-start", paddingHorizontal: 24, paddingTop: 16, paddingBottom: 32 },
+  menu: { width: "100%", maxWidth: 360, alignSelf: "center", gap: 14 },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center' },
   modalContent: { backgroundColor: '#1E1E1E', padding: 20, borderRadius: 12, width: '90%', maxWidth: 450, maxHeight: '85%' },
@@ -344,5 +362,4 @@ const styles = StyleSheet.create({
   textoFechar: { color: '#aaa', fontSize: 16 },
   txtBtn: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
   txtCancelar: { color: '#aaa', fontSize: 14 },
-  badgePedidos: { position: 'absolute', top: -8, left: -8, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: '#ff9800', alignItems: 'center', justifyContent: 'center', zIndex: 10, elevation: 10 },
-});
+});
