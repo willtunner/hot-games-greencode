@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Animated } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Animated, KeyboardAvoidingView, ScrollView, Platform } from 'react-native';
+import { OlhoSenha } from '../../components/ui/OlhoSenha';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { AdminSessao } from '../../services/AdminSessao';
@@ -13,6 +14,7 @@ export default function AdminLogin() {
   const brilho = useRef(new Animated.Value(0)).current; // intensidade do glow em volta do input
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const router = useRouter();
+  const [mostrarSenha, setMostrarSenha] = useState(false);
   // Veio para cá porque a sessão de 1 hora acabou
   const { expirou } = useLocalSearchParams<{ expirou?: string }>();
 
@@ -41,13 +43,14 @@ export default function AdminLogin() {
       setEstado('ok');
       brilho.stopAnimation();
       Animated.timing(brilho, { toValue: 1, duration: 250, useNativeDriver: true }).start();
-      // Abre a sessão do painel (1 hora) para esta conta; depois entra no painel
-      supabase.auth.getSession()
-        .then(({ data }) => (data.session ? AdminSessao.iniciar(data.session.user.id) : undefined))
-        .catch(() => {})
-        .finally(() => {
-          timer.current = setTimeout(() => router.replace('/admin/dashboard'), 800);
-        });
+      // Depois do brilho verde: abre a sessão do painel (1 hora) para esta conta e entra
+      timer.current = setTimeout(async () => {
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (data.session) await AdminSessao.iniciar(data.session.user.id);
+        } catch {}
+        router.replace('/admin/dashboard');
+      }, 800);
     } else {
       setEstado('erro');
       setSenha('');
@@ -68,7 +71,11 @@ export default function AdminLogin() {
   const cor = CORES[estado];
 
   return (
-    <View style={styles.container}>
+    // Sobe o formulário quando o teclado abre, para ver o que está digitando
+    <KeyboardAvoidingView style={styles.tela} behavior={Platform.OS === 'web' ? undefined : 'padding'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 80} // altura da barra do "← Voltar" no topo
+    >
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Text style={styles.titulo}>Acesso Restrito</Text>
       <Text style={styles.subtitulo}>Digite a senha para gerenciar os jogos.</Text>
       {expirou === '1' && estado === 'normal' && (
@@ -80,7 +87,9 @@ export default function AdminLogin() {
           style={[styles.input, estado !== 'normal' && { borderColor: cor }]}
           placeholder="Senha"
           placeholderTextColor="#999"
-          secureTextEntry
+          secureTextEntry={!mostrarSenha}
+          autoCapitalize="none"
+          autoCorrect={false}
           value={senha}
           onChangeText={digitar}
           onSubmitEditing={validarAcesso}
@@ -95,6 +104,16 @@ export default function AdminLogin() {
             ]}
           />
         )}
+        {/* Olho: mostrar/ocultar a senha */}
+        <TouchableOpacity
+          style={styles.olho}
+          onPress={() => setMostrarSenha(v => !v)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+        >
+          <OlhoSenha aberto={mostrarSenha} cor={mostrarSenha ? '#e91e63' : '#888'} />
+        </TouchableOpacity>
       </View>
 
       {estado === 'erro' && <Text style={styles.avisoErro}>Senha incorreta. Tente novamente.</Text>}
@@ -103,16 +122,19 @@ export default function AdminLogin() {
       <TouchableOpacity style={[styles.botao, estado === 'ok' && styles.botaoOk]} onPress={validarAcesso} disabled={estado === 'ok'}>
         <Text style={styles.textoBotao}>{estado === 'ok' ? 'Entrando...' : 'Acessar Painel'}</Text>
       </TouchableOpacity>
-    </View>
+    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#121212', justifyContent: 'center', padding: 20 },
+  tela: { flex: 1, backgroundColor: '#121212' },
+  container: { flexGrow: 1, backgroundColor: '#121212', justifyContent: 'center', padding: 20 },
   titulo: { fontSize: 32, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 10 },
   subtitulo: { fontSize: 16, color: '#aaa', textAlign: 'center', marginBottom: 30 },
   campo: { marginBottom: 10 },
-  input: { backgroundColor: '#1E1E1E', color: '#fff', borderWidth: 1, borderColor: '#333', borderRadius: 8, padding: 15, fontSize: 18 },
+  input: { backgroundColor: '#1E1E1E', color: '#fff', borderWidth: 1, borderColor: '#333', borderRadius: 8, padding: 15, paddingRight: 52, fontSize: 18 },
+  olho: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 50, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   glow: { ...StyleSheet.absoluteFillObject, borderRadius: 8, borderWidth: 2 },
   avisoExpirou: { color: '#ffb300', textAlign: 'center', fontWeight: 'bold', marginTop: -16, marginBottom: 20 },
   avisoErro: { color: '#ff1744', textAlign: 'center', fontWeight: 'bold', marginTop: 4 },

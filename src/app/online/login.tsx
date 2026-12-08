@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Platform, Animated } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Platform, Animated, KeyboardAvoidingView } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { InputCustomizado } from '../../components/ui/InputCustomizado';
 import { RadioGroup } from '../../components/ui/RadioGroup';
@@ -126,7 +126,14 @@ export default function LoginScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    // Sobe o formulário quando o teclado abre, para ver o que está digitando
+    <KeyboardAvoidingView style={styles.tela} behavior={Platform.OS === 'web' ? undefined : 'padding'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 80} // altura da barra do "← Voltar" no topo
+    >
+    <ScrollView
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
       <View style={styles.contentWrapper}>
         <Text style={styles.titulo}>{isLogin ? 'Login' : 'Criar Conta'}</Text>
         {vemDoAdmin && <Text style={styles.aviso}>Faça login para acessar a área administrativa.</Text>}
@@ -170,7 +177,7 @@ export default function LoginScreen() {
             value={senha}
             onChangeText={t => { setSenha(t); limparErro(); }}
             onSubmitEditing={handleAuth}
-            secureTextEntry
+            senha
             editable={estadoLogin !== 'ok'}
             destaque={isLogin && estadoLogin !== 'normal' ? estadoLogin : undefined}
             brilho={brilho}
@@ -195,10 +202,12 @@ export default function LoginScreen() {
         </View>
       </View>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  tela: { flex: 1, backgroundColor: '#121212' },
   container: { flexGrow: 1, backgroundColor: '#121212', justifyContent: 'center', padding: 20 },
   contentWrapper: { width: '100%', maxWidth: 400, alignSelf: 'center' },
   titulo: { fontSize: 32, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 40 },
@@ -212,4 +221,4 @@ const styles = StyleSheet.create({
   avisoOk: { color: '#00e676', textAlign: 'center', fontWeight: 'bold', marginTop: 2 },
   botaoAlternar: { marginTop: 15, alignItems: 'center' },
   textoAlternar: { color: '#aaa', fontSize: 14 },
-});
+});

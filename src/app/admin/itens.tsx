@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator,
-  Alert, Platform, Image,
+  Alert, Platform, Image, Pressable,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { ItemService, ItemJogo, TipoItem } from '../../services/ItemService';
@@ -20,6 +20,42 @@ const confirmar = (msg: string, acao: () => void) => {
     Alert.alert('Confirmar', msg, [{ text: 'Cancelar', style: 'cancel' }, { text: 'Apagar', style: 'destructive', onPress: acao }]);
   }
 };
+
+// Nome legível de um ícone sem item cadastrado: 'plug-anal' → 'Plug anal'
+const nomeDoArquivo = (n: string) => {
+  const t = n.replace(/-/g, ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
+// Ícone da grade com tooltip: no computador aparece ao passar o mouse; no celular, ao segurar
+function IconeComTooltip({ nome, chave, ativo, onEscolher }: {
+  nome: string; chave: string; ativo: boolean; onEscolher: () => void;
+}) {
+  const [mostrar, setMostrar] = useState(false);
+  return (
+    <View style={[styles.tooltipAncora, mostrar && styles.tooltipAncoraAtiva]}>
+      <Pressable
+        style={[styles.iconeOpcao, ativo && styles.iconeOpcaoAtiva, mostrar && !ativo && styles.iconeOpcaoHover]}
+        onPress={onEscolher}
+        onHoverIn={() => setMostrar(true)}
+        onHoverOut={() => setMostrar(false)}
+        onLongPress={() => setMostrar(true)}
+        onPressOut={() => { if (Platform.OS !== 'web') setMostrar(false); }}
+        accessibilityLabel={nome}
+      >
+        <Image source={ICONES_ITENS[chave]} style={{ width: 28, height: 28, tintColor: ativo ? '#fff' : '#bbb' }} resizeMode="contain" />
+      </Pressable>
+      {mostrar && (
+        <View style={styles.tooltip} pointerEvents="none">
+          <View style={styles.tooltipBalao}>
+            <Text style={styles.tooltipTexto} numberOfLines={1}>{nome}</Text>
+          </View>
+          <View style={styles.tooltipSeta} />
+        </View>
+      )}
+    </View>
+  );
+}
 
 // Cadastro de brinquedos e lugares (admin)
 export default function AdminItens() {
@@ -190,14 +226,14 @@ export default function AdminItens() {
           {/* Ícones que já vêm no app */}
           <View style={styles.gradePequena}>
             {NOMES_ICONES.map(n => (
-              <TouchableOpacity
+              <IconeComTooltip
                 key={n}
-                style={[styles.iconeOpcao, icone === n && styles.iconeOpcaoAtiva]}
-                onPress={() => { setIcone(n); setIconeUrl(null); }}
-                accessibilityLabel={`Ícone ${n}`}
-              >
-                <Image source={ICONES_ITENS[n]} style={{ width: 28, height: 28, tintColor: icone === n ? '#fff' : '#bbb' }} resizeMode="contain" />
-              </TouchableOpacity>
+                chave={n}
+                // Nome do item cadastrado com esse ícone; se nenhum usa, o nome do arquivo
+                nome={itens.find(i => i.icone === n)?.nome ?? nomeDoArquivo(n)}
+                ativo={icone === n}
+                onEscolher={() => { setIcone(n); setIconeUrl(null); }}
+              />
             ))}
           </View>
 
@@ -266,6 +302,20 @@ const styles = StyleSheet.create({
   gradePequena: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   iconeOpcao: { width: 44, height: 44, borderRadius: 8, backgroundColor: '#121212', borderWidth: 1, borderColor: '#333', alignItems: 'center', justifyContent: 'center' },
   iconeOpcaoAtiva: { backgroundColor: '#e91e63', borderColor: '#ff80ab' },
+  iconeOpcaoHover: { borderColor: '#e91e63' },
+  tooltipAncora: { position: 'relative', zIndex: 1 },
+  tooltipAncoraAtiva: { zIndex: 100 },
+  // Faixa larga centralizada sobre o ícone (44px): o balão fica no meio dela
+  tooltip: { position: 'absolute', bottom: 50, left: -78, width: 200, alignItems: 'center' },
+  tooltipBalao: {
+    backgroundColor: '#000', borderWidth: 1, borderColor: '#e91e63', borderRadius: 6,
+    paddingHorizontal: 8, paddingVertical: 4,
+  },
+  tooltipTexto: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
+  tooltipSeta: {
+    marginTop: -6, width: 10, height: 10, backgroundColor: '#000',
+    borderRightWidth: 1, borderBottomWidth: 1, borderColor: '#e91e63', transform: [{ rotate: '45deg' }],
+  },
   grade: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   quadrado: { width: 84, height: 84, borderRadius: 12, backgroundColor: '#121212', borderWidth: 1, borderColor: '#333', alignItems: 'center', justifyContent: 'center', padding: 6, gap: 4 },
   quadradoAtivo: { borderColor: '#e91e63', borderWidth: 2 },

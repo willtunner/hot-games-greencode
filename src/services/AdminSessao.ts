@@ -7,10 +7,16 @@ export const DURACAO_SESSAO_ADMIN = 60 * 60 * 1000; // 1 hora
 
 interface SessaoAdmin { userId: string; expira: number }
 
+// Avisa quem está ouvindo (o layout do admin) quando a sessão abre ou fecha
+type Ouvinte = (sessao: SessaoAdmin | null) => void;
+const ouvintes = new Set<Ouvinte>();
+const avisar = (sessao: SessaoAdmin | null) => ouvintes.forEach(o => o(sessao));
+
 export const AdminSessao = {
   iniciar: async (userId: string) => {
     const sessao: SessaoAdmin = { userId, expira: Date.now() + DURACAO_SESSAO_ADMIN };
     await AsyncStorage.setItem(CHAVE, JSON.stringify(sessao));
+    avisar(sessao);
     return sessao.expira;
   },
 
@@ -29,5 +35,12 @@ export const AdminSessao = {
 
   encerrar: async () => {
     await AsyncStorage.removeItem(CHAVE).catch(() => {});
+    avisar(null);
+  },
+
+  // Recebe a sessão sempre que ela abrir ou fechar. Devolve a função para parar de ouvir
+  ouvir: (ouvinte: Ouvinte) => {
+    ouvintes.add(ouvinte);
+    return () => { ouvintes.delete(ouvinte); };
   },
 };

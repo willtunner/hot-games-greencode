@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import { Redirect, Stack, usePathname, useRouter } from 'expo-router';
+import { Redirect, Stack, usePathname } from 'expo-router';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import { AdminSessao } from '../../services/AdminSessao';
@@ -11,7 +11,6 @@ import { AdminSessao } from '../../services/AdminSessao';
 //  - com a sessão valendo, o botão ADMIN entra direto no painel;
 //  - quando a hora acaba, sai do painel e pede a senha de novo.
 export default function AdminLayout() {
-  const router = useRouter();
   const caminho = usePathname();
   const naTelaDeSenha = caminho === '/admin';
 
@@ -19,6 +18,7 @@ export default function AdminLayout() {
   const [sessao, setSessao] = useState<Session | null | undefined>(undefined);
   const [ehAdmin, setEhAdmin] = useState<boolean | undefined>(undefined);
   const [expira, setExpira] = useState<number | null | undefined>(undefined);
+  const expirou = useRef(false); // a hora acabou com o painel aberto: mostra o aviso na tela de senha
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSessao(data.session));
@@ -44,25 +44,28 @@ export default function AdminLayout() {
     return () => { ativo = false; };
   }, [userId]);
 
-  // Lê a sessão do painel a cada troca de tela (a tela de senha acabou de criar uma, por exemplo)
+  // Lê a sessão do painel uma vez e depois só acompanha quando ela abre/fecha.
+  // (Não pode voltar a "carregando" ao trocar de tela: isso desmonta a navegação do admin.)
   useEffect(() => {
     if (!userId || !ehAdmin) return;
     let ativo = true;
-    setExpira(undefined);
     AdminSessao.expiraEm(userId).then(v => { if (ativo) setExpira(v); });
-    return () => { ativo = false; };
-  }, [userId, ehAdmin, caminho]);
+    const parar = AdminSessao.ouvir(s => {
+      if (ativo) setExpira(s && s.userId === userId && s.expira > Date.now() ? s.expira : null);
+    });
+    return () => { ativo = false; parar(); };
+  }, [userId, ehAdmin]);
 
   // Quando a hora acabar: encerra e volta para a senha, mesmo com o painel aberto
   useEffect(() => {
     if (!expira) return;
-    const t = setTimeout(async () => {
-      await AdminSessao.encerrar();
-      setExpira(null);
-      router.replace({ pathname: '/admin', params: { expirou: '1' } });
+    expirou.current = false; // sessão nova valendo
+    const t = setTimeout(() => {
+      expirou.current = true;
+      AdminSessao.encerrar(); // avisa este layout, que leva para a tela de senha
     }, Math.max(0, expira - Date.now()));
     return () => clearTimeout(t);
-  }, [expira, router]);
+  }, [expira]);
 
   const carregando = (
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#121212' }}>
@@ -83,7 +86,9 @@ export default function AdminLayout() {
   // Sessão valendo: o botão ADMIN pula a senha
   if (naTelaDeSenha && expira) return <Redirect href="/admin/dashboard" />;
   // Sem sessão (ou expirada): qualquer tela do painel pede a senha
-  if (!naTelaDeSenha && !expira) return <Redirect href="/admin" />;
+  if (!naTelaDeSenha && !expira) {
+    return <Redirect href={expirou.current ? { pathname: '/admin', params: { expirou: '1' } } : '/admin'} />;
+  }
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }
