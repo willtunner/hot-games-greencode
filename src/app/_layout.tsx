@@ -1,10 +1,18 @@
 // src/app/_layout.tsx
+import { useState } from 'react';
 import { Stack } from 'expo-router';
 import { View } from 'react-native';
+import * as NativeSplash from 'expo-splash-screen';
 import { BotaoVoltar } from '../components/ui/BotaoVoltar';
 import { ConviteGlobal } from '../components/convites/ConviteGlobal';
+import { SplashScreen } from '../components/splash/SplashScreen';
+
+// Mantém a splash nativa até a nossa splash desenhar o primeiro quadro
+NativeSplash.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  const [carregando, setCarregando] = useState(true);
+
   return (
     <>
       <View style={{ flex: 1, backgroundColor: '#121212' }}>
@@ -13,6 +21,8 @@ export default function RootLayout() {
       </View>
       {/* Fica fora do Stack: o convite de partida aparece em qualquer tela */}
       <ConviteGlobal />
+      {/* Splash por cima de tudo; some com fade quando a abertura termina */}
+      {carregando && <SplashScreen onTerminar={() => setCarregando(false)} />}
     </>
   );
 }

@@ -1,22 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Image } from 'react-native';
+import { Text, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { InputCustomizado } from '../../components/ui/InputCustomizado';
-import { RadioGroup } from '../../components/ui/RadioGroup';
-import { AmigosOnlineModal } from '../../components/convites/AmigosOnlineModal';
+import { ConvidarAmigoModal } from '../../components/convites/ConvidarAmigoModal';
+import { CartaoParticipante } from '../../components/participantes/CartaoParticipante';
+import { TelaNeon, TituloNeon, GradeNeon, BotaoPrincipalNeon } from '../../components/neon';
 import { useAmizades } from '../../hooks/useAmizades';
 import { ParticipanteService } from '../../services/ParticipanteService';
 import { AuthService } from '../../services/AuthService';
 import { Perfil, ProfileService } from '../../services/ProfileService';
 import { ConviteService, Jogador, Sala, TipoCasal } from '../../services/ConviteService';
 
-const OPCOES_ORIENTACAO = [
-  { label: 'Hetero', valor: 'hetero' },
-  { label: 'Bi', valor: 'bi' },
-  { label: 'Homo', valor: 'homo' },
-  { label: 'Pan', valor: 'pan' },
-  { label: 'Trans', valor: 'trans' },
-];
+const CORACOES = require('../../../assets/icones/sex-roons/app/heart.png');
 
 export default function ParticipantesCasal() {
   const params = useLocalSearchParams<{ tipo?: string; salaId?: string }>();
@@ -24,7 +18,7 @@ export default function ParticipantesCasal() {
 
   const tipo = (params.tipo || 'hetero') as TipoCasal;
   const salaId = params.salaId || null;
-  const generos = tipo === 'gay' ? ['homem', 'homem'] : tipo === 'lesbica' ? ['mulher', 'mulher'] : ['homem', 'mulher'];
+  const generos: ('homem' | 'mulher')[] = tipo === 'gay' ? ['homem', 'homem'] : tipo === 'lesbica' ? ['mulher', 'mulher'] : ['homem', 'mulher'];
 
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [loadingPerfil, setLoadingPerfil] = useState(true);
@@ -162,78 +156,55 @@ export default function ParticipantesCasal() {
 
   const renderCard = (i: number) => {
     const jogador = jogadorDoCard(i);
-    const genero = generos[i];
     const podeConvidar = !salaId && meuCard >= 0 && i === outroCard;
 
     return (
-      <View style={styles.card}>
-        <View style={styles.headerParticipante}>
-          <Text style={styles.subtitulo}>Participante {i + 1} ({genero === 'homem' ? 'Homem' : 'Mulher'})</Text>
-          {!!jogador?.avatar_url && <Image source={{ uri: jogador.avatar_url }} style={styles.avatar} />}
-        </View>
-
-        {jogador ? (
-          <>
-            <InputCustomizado label="Nickname" placeholder="Nick do jogador" value={jogador.nickname || ''} onChangeText={() => {}} editable={false} />
-            <InputCustomizado label="Idade" placeholder="Idade" value={String(jogador.idade ?? '')} onChangeText={() => {}} editable={false} />
-            <InputCustomizado label="Sexo / Gênero" placeholder="Gênero" value={jogador.genero === 'homem' ? 'Homem' : 'Mulher'} onChangeText={() => {}} editable={false} />
-            <Text style={styles.labelOrientacao}>Orientação Sexual</Text>
-            <RadioGroup opcoes={OPCOES_ORIENTACAO} valorSelecionado={jogador.orientacao || ''} onChange={() => {}} />
-          </>
-        ) : loadingPerfil || salaId ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#e91e63" />
-          </View>
-        ) : podeConvidar && conviteAtual ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#e91e63" />
-            <Text style={styles.loadingText}>Aguardando {conviteAtual.amigo.nickname} aceitar...</Text>
-            <TouchableOpacity style={styles.btnCancelar} onPress={cancelarConvite}>
-              <Text style={styles.txtCancelar}>Cancelar convite</Text>
-            </TouchableOpacity>
-          </View>
-        ) : podeConvidar ? (
-          <View style={styles.loadingContainer}>
-            <TouchableOpacity style={styles.btnConvidar} onPress={() => { setMensagem(''); setModalAmigos(true); }}>
-              <Text style={styles.txtBtnConvidar}>+ Adicionar amigo</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-      </View>
+      <CartaoParticipante
+        key={i}
+        numero={i + 1}
+        genero={generos[i]}
+        jogador={jogador}
+        carregando={!jogador && (loadingPerfil || !!salaId)}
+        podeAdicionar={podeConvidar && !ocupado}
+        onAdicionar={() => { setMensagem(''); setModalAmigos(true); }}
+        aguardando={podeConvidar && conviteAtual ? conviteAtual.amigo.nickname || conviteAtual.amigo.nome : null}
+        onCancelar={cancelarConvite}
+      />
     );
   };
 
+  // Quem monta a partida vê o "Continuar" (fica apagado até os dois estarem na sala)
+  const mostrarContinuar = souCriador || (!salaId && meuCard >= 0);
+
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.contentWrapper}>
-        <Text style={styles.titulo}>Quem vai jogar?</Text>
+    <TelaNeon larguraMaxima={1010}>
+      <TituloNeon titulo="Quem vai jogar?" icone={CORACOES} proporcaoIcone={1.176} alturaIcone={60} />
 
-        {!!mensagem && <Text style={styles.mensagem}>{mensagem}</Text>}
-        {!loadingPerfil && !salaId && meuCard < 0 && (
-          <Text style={styles.mensagem}>
-            {perfil ? 'Seu gênero não combina com essa formação. Volte e escolha outra.' : 'Faça login para jogar.'}
-          </Text>
-        )}
+      {!!mensagem && !modalAmigos && <Text style={styles.mensagem}>{mensagem}</Text>}
+      {!loadingPerfil && !salaId && meuCard < 0 && (
+        <Text style={styles.mensagem}>
+          {perfil ? 'Seu gênero não combina com essa formação. Volte e escolha outra.' : 'Faça login para jogar.'}
+        </Text>
+      )}
 
-        <View style={styles.form}>
-          {renderCard(0)}
-          {renderCard(1)}
-        </View>
+      <GradeNeon larguraMinima={360} espaco={24} maxColunas={2}>
+        {renderCard(0)}
+        {renderCard(1)}
+      </GradeNeon>
 
-        {/* Somente quem criou a partida vê o botão */}
-        {souCriador && (
-          <TouchableOpacity
-            style={[styles.botaoComecar, (ocupado || !salaPronta) && { opacity: 0.5 }]}
-            onPress={comecar}
-            disabled={ocupado || !salaPronta}
-          >
-            <Text style={styles.textoBotao}>Começar partida</Text>
-          </TouchableOpacity>
-        )}
-        {!!sala && !souCriador && <Text style={styles.loadingText}>Aguardando o início da partida...</Text>}
-      </View>
+      {mostrarContinuar && (
+        <BotaoPrincipalNeon
+          titulo="Continuar"
+          iconeDireita="▷"
+          onPress={comecar}
+          carregando={ocupado && !!sala}
+          desabilitado={!souCriador || !salaPronta}
+          style={styles.continuar}
+        />
+      )}
+      {!!sala && !souCriador && <Text style={styles.aguardando}>Aguardando o início da partida...</Text>}
 
-      <AmigosOnlineModal
+      <ConvidarAmigoModal
         visivel={modalAmigos}
         amigos={disponiveis}
         online={online}
@@ -242,27 +213,12 @@ export default function ParticipantesCasal() {
         onConvidar={convidar}
         onFechar={() => setModalAmigos(false)}
       />
-    </ScrollView>
+    </TelaNeon>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: '#121212', padding: 20, alignItems: 'center' },
-  contentWrapper: { width: '100%', maxWidth: 600, marginTop: 40 },
-  titulo: { fontSize: 28, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 30 },
-  form: { gap: 20, marginBottom: 30 },
-  card: { backgroundColor: '#1E1E1E', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#333' },
-  headerParticipante: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-  subtitulo: { color: '#e91e63', fontSize: 18, fontWeight: 'bold' },
-  labelOrientacao: { fontSize: 14, fontWeight: 'bold', color: '#fff', marginBottom: 5 },
-  botaoComecar: { backgroundColor: '#e91e63', padding: 18, borderRadius: 12, width: '100%', alignItems: 'center' },
-  textoBotao: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  loadingContainer: { height: 120, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: '#aaa', marginTop: 10, fontSize: 14, textAlign: 'center' },
-  btnConvidar: { backgroundColor: '#e91e63', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 20 },
-  txtBtnConvidar: { color: '#fff', fontSize: 14, fontWeight: 'bold' },
-  avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: '#e91e63' },
-  mensagem: { color: '#ffb300', textAlign: 'center', marginBottom: 15 },
-  btnCancelar: { marginTop: 15, alignItems: 'center' },
-  txtCancelar: { color: '#aaa', fontSize: 16 },
+  mensagem: { color: '#FFB800', textAlign: 'center', marginBottom: 18, fontSize: 15 },
+  continuar: { alignSelf: 'center', minWidth: 170, marginTop: 40 },
+  aguardando: { color: '#B9A9B1', textAlign: 'center', marginTop: 32, fontSize: 15 },
 });

@@ -1,7 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { ActivityIndicator, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AuthService } from '../../services/AuthService';
+import { TelaNeon, TituloNeon, GradeNeon, BotaoOpcaoNeon } from '../../components/neon';
+
+// Ícones neon otimizados (originais em assets/icones/sex-roons)
+const ICONES = {
+  coracoes: require('../../../assets/icones/sex-roons/app/heart.png'),
+  eleEla: require('../../../assets/icones/sex-roons/app/ele-ela.png'),
+  eleEle: require('../../../assets/icones/sex-roons/app/ele-ele.png'),
+  elaEla: require('../../../assets/icones/sex-roons/app/ela-ela.png'),
+};
+
+const OPCOES = [
+  { label: 'Ele / Ela', param: 'hetero', icone: ICONES.eleEla, proporcao: 1.076 },
+  { label: 'Ele / Ele', param: 'gay', icone: ICONES.eleEle, proporcao: 1.076 },
+  { label: 'Ela / Ela', param: 'lesbica', icone: ICONES.elaEla, proporcao: 1.231 },
+];
 
 export default function TipoCasal() {
   const router = useRouter();
@@ -23,42 +38,28 @@ export default function TipoCasal() {
   }, []);
 
   if (isLoggedIn === null) {
-    return <View style={styles.container}><Text style={{ color: '#fff' }}>Carregando...</Text></View>;
+    return (
+      <TelaNeon>
+        <ActivityIndicator size="large" color="#FF2E79" />
+      </TelaNeon>
+    );
   }
 
-  const opcoes = [
-    { label: 'Ele / Ela', param: 'hetero' },
-    { label: 'Ele / Ele', param: 'gay' },
-    { label: 'Ela / Ela', param: 'lesbica' },
-  ];
-
   return (
-    <View style={styles.container}>
-      <Text style={styles.titulo}>Qual a formação do casal?</Text>
-      {opcoes.map((op) => (
-        <TouchableOpacity
-          key={op.param}
-          style={styles.card}
-          onPress={() => router.push({ pathname: '/casal/participantes', params: { tipo: op.param } })}
-        >
-          <Text style={styles.cardTexto}>{op.label}</Text>
-        </TouchableOpacity>
-      ))}
-    </View>
+    <TelaNeon>
+      <TituloNeon titulo="Qual a formação do casal?" icone={ICONES.coracoes} proporcaoIcone={1.176} alturaIcone={78} />
+
+      <GradeNeon larguraMinima={220} espaco={16}>
+        {OPCOES.map((op) => (
+          <BotaoOpcaoNeon
+            key={op.param}
+            titulo={op.label}
+            icone={op.icone}
+            proporcaoIcone={op.proporcao}
+            onPress={() => router.push({ pathname: '/casal/participantes', params: { tipo: op.param } })}
+          />
+        ))}
+      </GradeNeon>
+    </TelaNeon>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#121212', padding: 20, justifyContent: 'center' },
-  titulo: { fontSize: 24, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 30 },
-  card: {
-    backgroundColor: '#1E1E1E',
-    padding: 30,
-    borderRadius: 12,
-    marginBottom: 15,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#333',
-  },
-  cardTexto: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
-});

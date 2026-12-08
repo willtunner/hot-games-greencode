@@ -1,9 +1,8 @@
-import React, { useRef, useState } from 'react';
-import {
-  Pressable, View, Text, Image, StyleSheet, Platform,
-  type ImageSourcePropType, type GestureResponderEvent,
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import React from 'react';
+import { Pressable, View, Text, Image, StyleSheet, type ImageSourcePropType } from 'react-native';
+import { ESTILO_NEON, CURSOR_WEB } from '../neon/estilosNeon';
+import { useInteracaoNeon } from '../neon/useInteracaoNeon';
+import { FundoBotaoNeon } from '../neon/FundoBotaoNeon';
 
 /**
  * Botão da tela inicial com 3 visuais (iguais à referência):
@@ -15,16 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
  *  - Web:     mouse por cima = destaque | clicando = ativo
  *  - Celular: tocando = ativo | segurando (long press) = destaque
  */
-type Visual = 'normal' | 'destaque' | 'ativo';
-
-const WEB = Platform.OS === 'web';
-const TEMPO_SEGURAR = 350; // ms até contar como "segurar" no celular
 const ICONE_ALTURA = 40;
-
-// Cores do gradiente do estado ativo (precisa de pelo menos 2 cores)
-const GRADIENTE_ATIVO = ['#FF0055', '#E11D48', '#C80E4B'] as const;
-// Reflexo de vidro no topo do botão (normal e destaque)
-const REFLEXO_VIDRO = ['rgba(255,255,255,0.07)', 'rgba(255,255,255,0)'] as const;
 
 interface Props {
   titulo: string;
@@ -39,66 +29,18 @@ interface Props {
 }
 
 export function BotaoHome({ titulo, icone, proporcaoIcone = 1, onPress, online, contador }: Props) {
-  const [mouseEmCima, setMouseEmCima] = useState(false); // web
-  const [pressionado, setPressionado] = useState(false); // web e celular
-  const [segurando, setSegurando] = useState(false); // celular
-  const segurou = useRef(false);
-
-  // Qual visual mostrar agora
-  const visual: Visual = WEB
-    ? pressionado ? 'ativo' : mouseEmCima ? 'destaque' : 'normal'
-    : segurando ? 'destaque' : pressionado ? 'ativo' : 'normal';
-
-  const aoPressionar = () => {
-    segurou.current = false;
-    setPressionado(true);
-  };
-  const aoSoltar = () => {
-    setPressionado(false);
-    setSegurando(false);
-  };
-  // Celular: segurar mostra o destaque e não abre a tela (só um toque abre)
-  const aoSegurar = (_e: GestureResponderEvent) => {
-    segurou.current = true;
-    setSegurando(true);
-  };
-  const aoTocar = () => {
-    if (segurou.current) return;
-    onPress();
-  };
+  // Estados normal / destaque / ativo compartilhados com as outras telas (components/neon)
+  const { visual, props } = useInteracaoNeon(onPress);
 
   return (
     <View style={styles.envoltorio}>
       <Pressable
-        onPress={aoTocar}
-        onPressIn={aoPressionar}
-        onPressOut={aoSoltar}
-        onLongPress={WEB ? undefined : aoSegurar}
-        delayLongPress={TEMPO_SEGURAR}
-        onHoverIn={() => setMouseEmCima(true)}
-        onHoverOut={() => setMouseEmCima(false)}
+        {...props}
         accessibilityRole="button"
         accessibilityLabel={contador ? `${titulo}, ${contador} pendente(s)` : titulo}
-        style={[styles.botao, ESTILO[visual], WEB && styles.cursor]}
+        style={[styles.botao, ESTILO_NEON[visual], CURSOR_WEB]}
       >
-        {/* Fundo: gradiente vibrante (ativo) ou reflexo de vidro (normal/destaque) */}
-        {visual === 'ativo' ? (
-          <LinearGradient
-            colors={GRADIENTE_ATIVO}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.fundo}
-            pointerEvents="none"
-          />
-        ) : (
-          <LinearGradient
-            colors={REFLEXO_VIDRO}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={styles.fundo}
-            pointerEvents="none"
-          />
-        )}
+        <FundoBotaoNeon visual={visual} raio={14} />
 
         {/* Ícone fixo no canto esquerdo */}
         <View style={styles.iconeCaixa} pointerEvents="none">
@@ -122,24 +64,6 @@ export function BotaoHome({ titulo, icone, proporcaoIcone = 1, onPress, online, 
   );
 }
 
-// Visual de cada estado
-const ESTILO = StyleSheet.create({
-  normal: {
-    backgroundColor: 'rgba(28, 22, 26, 0.78)',
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  destaque: {
-    backgroundColor: 'rgba(30, 14, 22, 0.9)',
-    borderColor: '#FF2E79',
-    boxShadow: '0 0 18px 1px rgba(255, 46, 121, 0.55), inset 0 0 14px rgba(255, 46, 121, 0.18)',
-  },
-  ativo: {
-    backgroundColor: '#E11D48',
-    borderColor: 'rgba(255, 170, 200, 0.75)',
-    boxShadow: '0 0 24px 2px rgba(255, 0, 85, 0.55)',
-  },
-});
-
 const styles = StyleSheet.create({
   envoltorio: { width: '100%', position: 'relative' },
   botao: {
@@ -149,8 +73,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'visible',
   },
-  cursor: { cursor: 'pointer' } as any,
-  fundo: { ...StyleSheet.absoluteFillObject, borderRadius: 14 },
   // Caixa do ícone: 12px da borda esquerda, ícones de larguras diferentes ficam centralizados nela
   iconeCaixa: { position: 'absolute', left: 12, top: 0, bottom: 0, width: 52, alignItems: 'center', justifyContent: 'center' },
   texto: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: 0.2, textAlign: 'center', paddingHorizontal: 70 },

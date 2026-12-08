@@ -1,21 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState, Image, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AppState, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { Convite, ConviteService } from '../../services/ConviteService';
 import { PresenceService } from '../../services/PresenceService';
 import { Perfil, ProfileService } from '../../services/ProfileService';
+import { ConviteRecebidoModal } from './ConviteRecebidoModal';
 import {
   Acao, Permissao, estadoPermissao, fecharConvite, iniciarNotificacoes,
   mostrarConvite, pedirPermissao, registrarDispositivo,
 } from '../../services/notificacoes';
-
-const imagemPadrao = (genero?: string) =>
-  genero === 'homem'
-    ? 'https://cdn-icons-png.flaticon.com/512/4322/4322991.png'
-    : 'https://cdn-icons-png.flaticon.com/512/4322/4322990.png';
-
-const capitalizar = (t?: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '-');
 
 // Fica no layout raiz: o convite aparece em qualquer tela
 export function ConviteGlobal() {
@@ -155,52 +149,21 @@ export function ConviteGlobal() {
         <Text style={styles.txt}>🔔 Ativar notificações</Text>
       </TouchableOpacity>
     )}
-    <Modal visible={!!convite} transparent animationType="fade" onRequestClose={fechar}>
-      <View style={styles.fundo}>
-        <View style={styles.caixa}>
-          <Image
-            source={{ uri: remetente?.avatar_url || imagemPadrao(remetente?.genero) }}
-            style={styles.avatar}
-          />
-          <Text style={styles.titulo}>
-            {remetente?.nome || remetente?.nickname || 'Um amigo'} está convidando você para uma partida{convite?.tipo === 'trisal' ? ' de Trio' : convite?.tipo === 'casais' ? ' de Casais' : ''}
-          </Text>
-          <Text style={styles.info}>Nickname: {remetente?.nickname || '-'}</Text>
-          <Text style={styles.info}>Sexo / Gênero: {capitalizar(remetente?.genero)}</Text>
-          <Text style={styles.info}>Orientação sexual: {capitalizar(remetente?.orientacao)}</Text>
-
-          {!!mensagem && (
-            <TouchableOpacity onPress={fechar}>
-              <Text style={styles.erro}>{mensagem} (toque para fechar)</Text>
-            </TouchableOpacity>
-          )}
-
-          <View style={styles.botoes}>
-            <TouchableOpacity style={[styles.botao, styles.aceitar]} onPress={() => responder(true)} disabled={ocupado}>
-              <Text style={styles.txt}>Aceitar</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.botao, styles.rejeitar]} onPress={() => responder(false)} disabled={ocupado}>
-              <Text style={styles.txt}>Rejeitar</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    </Modal>
+    <ConviteRecebidoModal
+      visivel={!!convite}
+      remetente={remetente}
+      complemento={convite?.tipo === 'trisal' ? ' de Trio' : convite?.tipo === 'casais' ? ' de Casais' : ''}
+      mensagem={mensagem}
+      ocupado={ocupado}
+      onAceitar={() => responder(true)}
+      onRejeitar={() => responder(false)}
+      onFechar={fechar}
+    />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   ativar: { position: 'absolute', bottom: 16, alignSelf: 'center', backgroundColor: '#e91e63', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 20, zIndex: 100, elevation: 10 },
-  fundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
-  caixa: { backgroundColor: '#1E1E1E', padding: 24, borderRadius: 14, width: '90%', maxWidth: 400, alignItems: 'center' },
-  avatar: { width: 110, height: 110, borderRadius: 55, borderWidth: 3, borderColor: '#e91e63', marginBottom: 15 },
-  titulo: { color: '#fff', fontSize: 19, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 },
-  info: { color: '#ccc', fontSize: 15, marginBottom: 4 },
-  erro: { color: '#ffb300', textAlign: 'center', marginTop: 10 },
-  botoes: { flexDirection: 'row', gap: 12, marginTop: 20, width: '100%' },
-  botao: { flex: 1, padding: 14, borderRadius: 10, alignItems: 'center' },
-  aceitar: { backgroundColor: '#4CAF50' },
-  rejeitar: { backgroundColor: '#b71c1c' },
   txt: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-});
+});
