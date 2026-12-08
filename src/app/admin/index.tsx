@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Animated } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { supabase } from '../../lib/supabase';
+import { AdminSessao } from '../../services/AdminSessao';
 
 type Estado = 'normal' | 'erro' | 'ok';
 const CORES: Record<Estado, string> = { normal: '#333', erro: '#ff1744', ok: '#00e676' };
@@ -11,6 +13,8 @@ export default function AdminLogin() {
   const brilho = useRef(new Animated.Value(0)).current; // intensidade do glow em volta do input
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const router = useRouter();
+  // Veio para cá porque a sessão de 1 hora acabou
+  const { expirou } = useLocalSearchParams<{ expirou?: string }>();
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
@@ -37,7 +41,13 @@ export default function AdminLogin() {
       setEstado('ok');
       brilho.stopAnimation();
       Animated.timing(brilho, { toValue: 1, duration: 250, useNativeDriver: true }).start();
-      timer.current = setTimeout(() => router.replace('/admin/dashboard'), 800);
+      // Abre a sessão do painel (1 hora) para esta conta; depois entra no painel
+      supabase.auth.getSession()
+        .then(({ data }) => (data.session ? AdminSessao.iniciar(data.session.user.id) : undefined))
+        .catch(() => {})
+        .finally(() => {
+          timer.current = setTimeout(() => router.replace('/admin/dashboard'), 800);
+        });
     } else {
       setEstado('erro');
       setSenha('');
@@ -61,6 +71,9 @@ export default function AdminLogin() {
     <View style={styles.container}>
       <Text style={styles.titulo}>Acesso Restrito</Text>
       <Text style={styles.subtitulo}>Digite a senha para gerenciar os jogos.</Text>
+      {expirou === '1' && estado === 'normal' && (
+        <Text style={styles.avisoExpirou}>⏰ Sua sessão de 1 hora expirou. Digite a senha para entrar de novo.</Text>
+      )}
 
       <View style={styles.campo}>
         <TextInput
@@ -101,6 +114,7 @@ const styles = StyleSheet.create({
   campo: { marginBottom: 10 },
   input: { backgroundColor: '#1E1E1E', color: '#fff', borderWidth: 1, borderColor: '#333', borderRadius: 8, padding: 15, fontSize: 18 },
   glow: { ...StyleSheet.absoluteFillObject, borderRadius: 8, borderWidth: 2 },
+  avisoExpirou: { color: '#ffb300', textAlign: 'center', fontWeight: 'bold', marginTop: -16, marginBottom: 20 },
   avisoErro: { color: '#ff1744', textAlign: 'center', fontWeight: 'bold', marginTop: 4 },
   avisoOk: { color: '#00e676', textAlign: 'center', fontWeight: 'bold', marginTop: 4 },
   botao: { backgroundColor: '#e91e63', padding: 18, borderRadius: 12, alignItems: 'center', marginTop: 20 },

@@ -12,6 +12,7 @@ import { ProfileService, Perfil } from '../services/ProfileService';
 import { useAmizades } from '../hooks/useAmizades';
 import { AmigosSection } from '../components/amigos/AmigosSection';
 import { RelacionamentoService, Relacionamento, descreverRelacionamento } from '../services/RelacionamentoService';
+import { AdminSessao } from '../services/AdminSessao';
 
 export default function Index() {
   const router = useRouter();
@@ -90,6 +91,7 @@ export default function Index() {
   const handleLogout = async () => {
     try {
       await AuthService.logout();
+      await AdminSessao.encerrar(); // ao sair da conta, o painel admin pede a senha de novo
       setModalVisible(false);
       setIsLoggedIn(false);
       setUserId(null);

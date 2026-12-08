@@ -216,6 +216,9 @@ export default function AdminItens() {
             </TouchableOpacity>
           )}
           {enviandoImagem && <Text style={styles.dica}>Enviando imagem...</Text>}
+          <Text style={[styles.dica, { marginTop: 8 }]}>
+            Imagem própria: use PNG com fundo transparente e o desenho em uma cor só (como os ícones acima). O app pinta o desenho na cor dos outros ícones; um fundo que não seja transparente vira um quadrado colorido.
+          </Text>
 
           <TouchableOpacity style={[styles.btnPrimario, (salvando || enviandoImagem) && { opacity: 0.5 }]} onPress={salvar} disabled={salvando || enviandoImagem}>
             {salvando ? <ActivityIndicator color="#fff" /> : <Text style={styles.txtBtn}>{editando ? 'Salvar alterações' : 'Cadastrar'}</Text>}

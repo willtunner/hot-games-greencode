@@ -4,13 +4,21 @@ import { usePathname, useRouter } from 'expo-router';
 
 // Telas sem o botão: a principal e a de criar jogo (que já tem o próprio "Voltar")
 const SEM_BOTAO = ['/', '/admin/criar'];
+// Telas em que o Voltar vai para um lugar fixo (e não para a tela anterior)
+const DESTINO_FIXO: Record<string, string> = {
+  '/admin/dashboard': '/', // painel admin → tela inicial (sem passar pela senha de novo)
+};
 
 export function BotaoVoltar() {
   const router = useRouter();
   const caminho = usePathname();
   if (SEM_BOTAO.includes(caminho)) return null;
 
-  const voltar = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const voltar = () => {
+    const destino = DESTINO_FIXO[caminho];
+    if (destino) return router.replace(destino as any);
+    return router.canGoBack() ? router.back() : router.replace('/');
+  };
 
   return (
     <View style={styles.barra}>
