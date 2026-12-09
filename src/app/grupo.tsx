@@ -1,35 +1,61 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { Text, StyleSheet, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ConvidarAmigoModal } from '../components/convites/ConvidarAmigoModal';
+import { CartaoParticipante } from '../components/participantes/CartaoParticipante';
+import { TelaNeon, TituloNeon, GradeNeon, BotaoPrincipalNeon } from '../components/neon';
 import { useAmizades } from '../hooks/useAmizades';
 import { AuthService } from '../services/AuthService';
 import { GrupoService, SalaGrupo, TipoGrupo } from '../services/GrupoService';
 import { ParticipanteService } from '../services/ParticipanteService';
-import { rotuloGenero } from './game/Avatar';
+import { Perfil, ProfileService } from '../services/ProfileService';
+import type { Jogador } from '../services/ConviteService';
 
-const FORMATOS = {
-  trisal: { titulo: 'Trisal', vagas: 3, regra: 'São 3 pessoas.' },
-  casais: { titulo: 'Casais', vagas: 4, regra: 'São 2 homens e 2 mulheres.' },
+const CORACOES = require('../../assets/icones/sex-roons/app/heart.png');
+
+type Vaga = 'homem' | 'mulher' | 'livre';
+
+// Vagas de cada formato: casais = 2 homens e 2 mulheres; trisal (sem formação) = 3 vagas livres
+const FORMATOS: Record<TipoGrupo, { titulo: string; regra: string; vagas: Vaga[] }> = {
+  trisal: { titulo: 'Trisal', regra: 'São 3 pessoas.', vagas: ['livre', 'livre', 'livre'] },
+  casais: { titulo: 'Casais', regra: 'São 2 homens e 2 mulheres.', vagas: ['homem', 'homem', 'mulher', 'mulher'] },
 };
+
+const cabe = (vaga: Vaga, genero?: string | null) => vaga === 'livre' || vaga === genero?.toLowerCase();
 
 export default function Grupo() {
   const router = useRouter();
   const params = useLocalSearchParams<{ formato?: string; salaId?: string }>();
   const salaId = params.salaId || null;
-  const [userId, setUserId] = useState<string | null>(null);
+  const [perfil, setPerfil] = useState<Perfil | null>(null);
+  const [carregandoPerfil, setCarregandoPerfil] = useState(true);
   const [dados, setDados] = useState<SalaGrupo | null>(null);
+  const [vagaAberta, setVagaAberta] = useState<number | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const entrou = useRef(false);
-  const { amigos } = useAmizades(userId);
+  const { amigos, online } = useAmizades(perfil?.id ?? null);
+  const { width } = useWindowDimensions();
 
   const tipo: TipoGrupo = dados?.sala.tipo ?? (params.formato === 'casais' ? 'casais' : 'trisal');
   const formato = FORMATOS[tipo];
+  const vagas = formato.vagas;
 
   useEffect(() => {
-    AuthService.obterUsuarioAtual().then(u => setUserId(u?.id ?? null)).catch(console.error);
+    const carregar = async () => {
+      try {
+        const user = await AuthService.obterUsuarioAtual();
+        if (user) setPerfil(await ProfileService.obterPerfilCompleto(user.id));
+      } catch (error: any) {
+        setErro(error.message);
+      } finally {
+        setCarregandoPerfil(false);
+      }
+    };
+    carregar();
   }, []);
 
+  // Todos acompanham a sala; quando a partida começa, vão para a tela do dado
   const carregar = useCallback(async () => {
     if (!salaId) return;
     try {
@@ -61,12 +87,45 @@ export default function Grupo() {
     return () => clearInterval(intervalo);
   }, [salaId, carregar]);
 
+  const meuGenero = perfil?.genero?.toLowerCase();
+  const possoEntrar = !!perfil && vagas.some(v => cabe(v, meuGenero));
+  const convites = dados?.convites ?? [];
+  const generoDoConvite = (c: SalaGrupo['convites'][number]) =>
+    c.genero ?? amigos.find(a => a.outro.id === c.user_id)?.outro.genero ?? undefined;
+
+  // Distribui quem está na sala (e os convites) pelas vagas que combinam com o gênero
+  const jogadores: (Partial<Jogador> | null)[] = vagas.map(() => null);
+  const naSala: Partial<Jogador>[] = dados
+    ? dados.sala.dados_jogadores
+    : !salaId && perfil && possoEntrar
+      ? [{ id: perfil.id, nickname: perfil.nickname || perfil.nome, idade: perfil.idade, genero: meuGenero, orientacao: perfil.orientacao?.toLowerCase(), avatar_url: perfil.avatar_url }]
+      : [];
+  naSala.forEach(j => {
+    const i = vagas.findIndex((v, n) => cabe(v, j.genero) && !jogadores[n]);
+    if (i >= 0) jogadores[i] = j;
+  });
+  const convitePorVaga: (SalaGrupo['convites'][number] | null)[] = vagas.map(() => null);
+  [...convites].sort((a, b) => Number(a.status !== 'pending') - Number(b.status !== 'pending')).forEach(c => {
+    const i = vagas.findIndex((v, n) => cabe(v, generoDoConvite(c)) && !jogadores[n] && !convitePorVaga[n]);
+    if (i >= 0) convitePorVaga[i] = c;
+  });
+
+  const souCriador = !!dados && dados.sala.criador_id === perfil?.id;
+  const possoConvidar = salaId ? souCriador : possoEntrar;
+  const completa = jogadores.every(Boolean);
+
+  const disponiveis = vagaAberta === null ? [] : amigos
+    .map(a => a.outro)
+    .filter(a => cabe(vagas[vagaAberta], a.genero)
+      && !naSala.some(j => j.id === a.id)
+      && !convites.some(c => c.user_id === a.id && c.status === 'pending'))
+    .sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)));
+
   const executar = async (acao: () => Promise<unknown>) => {
     setOcupado(true);
     setErro('');
     try {
       await acao();
-      await carregar();
     } catch (error: any) {
       setErro(error.message);
     } finally {
@@ -74,101 +133,108 @@ export default function Grupo() {
     }
   };
 
-  const criar = () => executar(async () => {
-    const id = await GrupoService.criar(tipo);
-    router.replace({ pathname: '/grupo', params: { salaId: id } });
+  // A sala é criada no primeiro convite
+  const convidar = (amigo: Perfil) => executar(async () => {
+    const id = salaId ?? await GrupoService.criar(tipo);
+    try {
+      await GrupoService.convidar(id, amigo.id);
+      setVagaAberta(null);
+    } finally {
+      if (!salaId) router.setParams({ salaId: id });
+      else await carregar();
+    }
   });
 
-  const jogadores = dados?.sala.dados_jogadores ?? [];
-  const convites = dados?.convites ?? [];
-  const pendentes = convites.filter(c => c.status === 'pending');
-  const souCriador = !!dados && dados.sala.criador_id === userId;
-  const completa = jogadores.length === formato.vagas;
-
-  // Amigos que ainda cabem na sala
-  const disponiveis = amigos.map(a => a.outro).filter(a => {
-    if (jogadores.some(j => j.id === a.id) || pendentes.some(c => c.user_id === a.id)) return false;
-    if (jogadores.length + pendentes.length >= formato.vagas) return false;
-    if (tipo !== 'casais') return true;
-    const genero = a.genero?.toLowerCase();
-    const ocupadas = [
-      ...jogadores.map(j => j.genero),
-      ...pendentes.map(c => amigos.find(x => x.outro.id === c.user_id)?.outro.genero),
-    ].filter(g => g?.toLowerCase() === genero).length;
-    return ocupadas < 2;
+  // Cancela um convite pendente ou tira da vaga quem recusou
+  const cancelar = (amigoId: string) => executar(async () => {
+    await GrupoService.cancelarConvite(salaId!, amigoId);
+    await carregar();
   });
 
-  const botao = (texto: string, acao: () => void, desativado = false) => (
-    <TouchableOpacity style={[styles.botao, (ocupado || desativado) && { opacity: 0.5 }]} onPress={acao} disabled={ocupado || desativado}>
-      <Text style={styles.txtBotao}>{texto}</Text>
-    </TouchableOpacity>
-  );
+  const comecar = () => executar(async () => {
+    await GrupoService.iniciar(salaId!);
+    await carregar();
+  });
+
+  const mostrarContinuar = souCriador || (!salaId && possoEntrar);
+  // Trisal: 3 cartões lado a lado (versão menor) em telas largas; casais: 2 por linha
+  const compacto = vagas.length === 3 && width >= 1000;
 
   return (
-    <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo}>
-      <View style={styles.largura}>
-        <Text style={styles.titulo}>{formato.titulo}</Text>
-        <Text style={styles.subtitulo}>{formato.regra}</Text>
-        {!!erro && <Text style={styles.erro}>{erro}</Text>}
+    <TelaNeon larguraMaxima={vagas.length === 3 ? 1140 : 1010}>
+      <TituloNeon
+        titulo="Quem vai jogar?"
+        subtitulo={`${formato.titulo} · ${formato.regra}`}
+        icone={CORACOES}
+        proporcaoIcone={1.176}
+        alturaIcone={60}
+      />
 
-        {!salaId ? botao('Criar sala', criar) : !dados ? <ActivityIndicator color="#e91e63" /> : (
-          <>
-            <Text style={styles.secao}>Na sala ({jogadores.length}/{formato.vagas})</Text>
-            {jogadores.map(j => (
-              <View key={j.id} style={styles.linha}>
-                <Text style={styles.nome}>{j.nickname}</Text>
-                <Text style={styles.detalhe}>{rotuloGenero(j.genero)}</Text>
-              </View>
-            ))}
+      {!!erro && vagaAberta === null && <Text style={styles.mensagem}>{erro}</Text>}
+      {!carregandoPerfil && !salaId && !possoEntrar && (
+        <Text style={styles.mensagem}>
+          {perfil ? 'Seu gênero não combina com essa formação. Volte e escolha outra.' : 'Faça login para jogar.'}
+        </Text>
+      )}
 
-            {convites.map(c => (
-              <View key={c.user_id} style={styles.linha}>
-                <Text style={styles.nome}>{c.nickname}</Text>
-                {souCriador ? (
-                  <TouchableOpacity onPress={() => executar(() => GrupoService.cancelarConvite(salaId, c.user_id))}>
-                    <Text style={styles.link}>{c.status === 'pending' ? 'Aguardando • Cancelar' : 'Recusou • Remover'}</Text>
-                  </TouchableOpacity>
-                ) : <Text style={styles.detalhe}>{c.status === 'pending' ? 'Aguardando' : 'Recusou'}</Text>}
-              </View>
-            ))}
+      <GradeNeon larguraMinima={compacto ? 290 : 340} espaco={20} maxColunas={compacto ? 3 : 2}>
+        {vagas.map((vaga, i) => {
+          const jogador = jogadores[i];
+          const convite = convitePorVaga[i];
+          const pendente = convite?.status === 'pending';
+          const recusou = !jogador && !!convite && !pendente;
+          return (
+            <CartaoParticipante
+              key={i}
+              numero={i + 1}
+              genero={vaga}
+              jogador={jogador}
+              carregando={!jogador && (carregandoPerfil || (!!salaId && !dados))}
+              mostrarBotao={possoConvidar}
+              podeAdicionar={possoConvidar && !ocupado}
+              onAdicionar={() => {
+                setErro('');
+                // Quem recusou sai da vaga antes de chamar outra pessoa
+                if (recusou && souCriador) cancelar(convite!.user_id);
+                setVagaAberta(i);
+              }}
+              aguardando={!jogador && pendente ? convite!.nickname : null}
+              onCancelar={souCriador && pendente ? () => cancelar(convite!.user_id) : undefined}
+              aviso={recusou ? `${convite!.nickname} recusou o convite.` : null}
+              compacto={compacto}
+              criador={!!jogador && (dados ? jogador.id === dados.sala.criador_id : jogador.id === perfil?.id)}
+            />
+          );
+        })}
+      </GradeNeon>
 
-            {souCriador && !completa && (
-              <>
-                <Text style={styles.secao}>Convidar amigos</Text>
-                {disponiveis.map(a => (
-                  <View key={a.id} style={styles.linha}>
-                    <Text style={styles.nome}>{a.nickname || a.nome} • {rotuloGenero(a.genero)}</Text>
-                    <TouchableOpacity onPress={() => executar(() => GrupoService.convidar(salaId, a.id))} disabled={ocupado}>
-                      <Text style={styles.link}>Convidar</Text>
-                    </TouchableOpacity>
-                  </View>
-                ))}
-                {!disponiveis.length && <Text style={styles.subtitulo}>Nenhum amigo disponível para as vagas restantes.</Text>}
-              </>
-            )}
+      {mostrarContinuar && (
+        <BotaoPrincipalNeon
+          titulo="Continuar"
+          iconeDireita="▷"
+          onPress={comecar}
+          carregando={ocupado && souCriador && completa}
+          desabilitado={!souCriador || !completa || ocupado}
+          style={styles.continuar}
+        />
+      )}
+      {!!dados && !souCriador && <Text style={styles.aguardando}>Aguardando quem criou a sala começar...</Text>}
 
-            {souCriador
-              ? botao('Começar partida', () => executar(() => GrupoService.iniciar(salaId)), !completa)
-              : <Text style={styles.subtitulo}>Aguardando quem criou a sala começar...</Text>}
-          </>
-        )}
-      </View>
-    </ScrollView>
+      <ConvidarAmigoModal
+        visivel={vagaAberta !== null}
+        amigos={disponiveis}
+        online={online}
+        ocupado={ocupado}
+        erro={vagaAberta !== null ? erro : ''}
+        onConvidar={convidar}
+        onFechar={() => setVagaAberta(null)}
+      />
+    </TelaNeon>
   );
 }
 
 const styles = StyleSheet.create({
-  tela: { flex: 1, backgroundColor: '#121212' },
-  conteudo: { padding: 20, alignItems: 'center' },
-  largura: { width: '100%', maxWidth: 500 },
-  titulo: { fontSize: 28, color: '#fff', fontWeight: 'bold', textAlign: 'center' },
-  subtitulo: { color: '#9a9a9a', textAlign: 'center', marginVertical: 10 },
-  secao: { color: '#e91e63', fontWeight: 'bold', marginTop: 20, marginBottom: 8 },
-  linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, backgroundColor: '#1E1E1E', padding: 14, borderRadius: 10, marginBottom: 8 },
-  nome: { color: '#fff', fontWeight: 'bold', flexShrink: 1 },
-  detalhe: { color: '#9a9a9a' },
-  link: { color: '#e91e63', fontWeight: 'bold' },
-  botao: { backgroundColor: '#e91e63', padding: 16, borderRadius: 12, alignItems: 'center', marginTop: 20 },
-  txtBotao: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  erro: { color: '#ffb300', textAlign: 'center', marginVertical: 10 },
+  mensagem: { color: '#FFB800', textAlign: 'center', marginBottom: 18, fontSize: 15 },
+  continuar: { alignSelf: 'center', minWidth: 170, marginTop: 40 },
+  aguardando: { color: '#B9A9B1', textAlign: 'center', marginTop: 32, fontSize: 15 },
 });

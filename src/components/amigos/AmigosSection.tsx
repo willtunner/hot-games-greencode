@@ -1,44 +1,43 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAmizades } from '../../hooks/useAmizades';
 import { Amizade, FriendService, UsuarioBusca } from '../../services/FriendService';
+import { AvatarNeon, BotaoPrincipalNeon, BuscaNeon, CURSOR_WEB, ROSA_NEON } from '../neon';
 
 interface Props {
   userId: string;
   amizades: ReturnType<typeof useAmizades>;
 }
 
-const imagemPadrao = (genero: string) =>
-  genero === 'homem'
-    ? 'https://cdn-icons-png.flaticon.com/512/4322/4322991.png'
-    : 'https://cdn-icons-png.flaticon.com/512/4322/4322990.png';
 
+// Linha de vidro: foto (com ponto verde se online), nome e ações à direita
 function Linha({ usuario, online, children }:
   { usuario: UsuarioBusca; online?: boolean; children: React.ReactNode }) {
   return (
     <View style={styles.item}>
-      <View style={styles.info}>
-        <View>
-          <Image source={{ uri: usuario.avatar_url || imagemPadrao(usuario.genero) }} style={styles.avatar} />
-          {online && <View style={styles.pontoOnline} accessibilityLabel="Online" />}
-        </View>
-        <Text style={styles.nome} numberOfLines={1}>{usuario.nickname || usuario.nome}</Text>
-      </View>
+      <AvatarNeon uri={usuario.avatar_url} genero={usuario.genero} tamanho={34} anel={false} status={online ? 'online' : undefined} />
+      <Text style={styles.nome} numberOfLines={1}>{usuario.nickname || usuario.nome}</Text>
       <View style={styles.acoes}>{children}</View>
     </View>
   );
 }
 
-function Botao({ titulo, onPress, cor = '#e91e63', disabled = false }:
-  { titulo: string; onPress: () => void; cor?: string; disabled?: boolean }) {
+type Tipo = 'perigo' | 'sucesso' | 'neutro' | 'rosa';
+
+// Botão pequeno das linhas (Remover, Aceitar, Recusar...)
+function BotaoMini({ titulo, onPress, tipo = 'perigo', disabled = false }:
+  { titulo: string; onPress: () => void; tipo?: Tipo; disabled?: boolean }) {
   return (
-    <TouchableOpacity
-      style={[styles.botao, { backgroundColor: cor, opacity: disabled ? 0.5 : 1 }]}
+    <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
+      style={({ hovered, pressed }: any) => [
+        styles.mini, MINI[tipo], (hovered || pressed) && styles.miniRealce, disabled && { opacity: 0.5 }, CURSOR_WEB,
+      ]}
     >
-      <Text style={styles.txtBotao}>{titulo}</Text>
-    </TouchableOpacity>
+      <Text style={[styles.miniTexto, { color: COR_TEXTO[tipo] }]}>{titulo}</Text>
+    </Pressable>
   );
 }
 
@@ -48,6 +47,7 @@ export function AmigosSection({ userId, amizades }: Props) {
   const [resultados, setResultados] = useState<UsuarioBusca[]>([]);
   const [mensagem, setMensagem] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [verTodos, setVerTodos] = useState(false);
 
   // Mensagens na própria tela, pois Alert.alert não aparece na versão web
   const executar = async (acao: () => Promise<void>, sucesso?: string) => {
@@ -92,24 +92,29 @@ export function AmigosSection({ userId, amizades }: Props) {
 
   const acaoDoResultado = (usuario: UsuarioBusca) => {
     const relacao = relacoes.find(r => r.outro.id === usuario.id);
-    if (!relacao) return <Botao titulo="+ Adicionar" onPress={() => enviar(usuario.id)} disabled={ocupado} />;
+    if (!relacao) return <BotaoMini titulo="+ Adicionar" tipo="rosa" onPress={() => enviar(usuario.id)} disabled={ocupado} />;
     if (relacao.status === 'accepted') return <Text style={styles.situacao}>Já é seu amigo</Text>;
     if (relacao.status === 'blocked') return <Text style={styles.situacao}>Indisponível</Text>;
     if (relacao.user_id === userId) return <Text style={styles.situacao}>Pedido enviado</Text>;
-    return <Botao titulo="Aceitar" cor="#4CAF50" onPress={() => aceitar(relacao)} disabled={ocupado} />;
+    return <BotaoMini titulo="Aceitar" tipo="sucesso" onPress={() => aceitar(relacao)} disabled={ocupado} />;
   };
+
+  // Online primeiro; sem "Ver todos" aparecem só os online
+  const ordenados = [...amigos].sort((a, b) =>
+    Number(online.has(b.outro.id)) - Number(online.has(a.outro.id))
+    || (a.outro.nickname || a.outro.nome || '').localeCompare(b.outro.nickname || b.outro.nome || ''));
+  const amigosOnline = ordenados.filter(a => online.has(a.outro.id));
+  const amigosVisiveis = verTodos ? ordenados : amigosOnline;
 
   return (
     <View>
-      {!!(mensagem || erro) && <Text style={styles.mensagem}>{mensagem || erro}</Text>}
-
       {recebidos.length > 0 && (
         <>
           <Text style={styles.titulo}>Pedidos de amizade ({recebidos.length})</Text>
           {recebidos.map(p => (
             <Linha key={p.id} usuario={p.outro}>
-              <Botao titulo="Aceitar" cor="#4CAF50" onPress={() => aceitar(p)} disabled={ocupado} />
-              <Botao titulo="Recusar" cor="#b71c1c" onPress={() => apagar(p)} disabled={ocupado} />
+              <BotaoMini titulo="Aceitar" tipo="sucesso" onPress={() => aceitar(p)} disabled={ocupado} />
+              <BotaoMini titulo="Recusar" onPress={() => apagar(p)} disabled={ocupado} />
             </Linha>
           ))}
         </>
@@ -117,21 +122,18 @@ export function AmigosSection({ userId, amizades }: Props) {
 
       <Text style={styles.titulo}>Adicionar amigo</Text>
       <View style={styles.busca}>
-        <TextInput
-          style={styles.input}
-          placeholder="Nickname ou e-mail"
-          placeholderTextColor="#999"
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={termo}
-          onChangeText={(t) => { setTermo(t); setMensagem(''); setResultados([]); }}
-          onSubmitEditing={buscar}
-          returnKeyType="search"
+        <BuscaNeon
+          valor={termo}
+          onChange={(t) => { setTermo(t); setMensagem(''); setResultados([]); }}
+          onEnviar={buscar}
+          placeholder="Nickname ou e-mail..."
+          corIcone="#9A8A92"
+          style={styles.campoBusca}
         />
-        <TouchableOpacity style={styles.btnBuscar} onPress={buscar} disabled={ocupado}>
-          {ocupado ? <ActivityIndicator color="#fff" /> : <Text style={styles.txtBotao}>Buscar</Text>}
-        </TouchableOpacity>
+        <BotaoPrincipalNeon titulo="Adicionar" iconeEsquerda="+" tamanho="sm" raio={12} onPress={buscar} carregando={ocupado} />
       </View>
+
+      {!!(mensagem || erro) && <Text style={styles.mensagem}>{mensagem || erro}</Text>}
 
       {resultados.map(u => (
         <Linha key={u.id} usuario={u}>{acaoDoResultado(u)}</Linha>
@@ -142,40 +144,65 @@ export function AmigosSection({ userId, amizades }: Props) {
           <Text style={styles.titulo}>Pedidos enviados</Text>
           {enviados.map(p => (
             <Linha key={p.id} usuario={p.outro}>
-              <Botao titulo="Cancelar" cor="#555" onPress={() => apagar(p)} disabled={ocupado} />
+              <BotaoMini titulo="Cancelar" tipo="neutro" onPress={() => apagar(p)} disabled={ocupado} />
             </Linha>
           ))}
         </>
       )}
 
-      <Text style={styles.titulo}>Amigos</Text>
-      {amigos.length > 0 ? (
-        amigos.map(a => (
+      <View style={styles.tituloLinha}>
+        <Text style={[styles.titulo, styles.tituloSemMargem]}>
+          Amigos ({verTodos ? amigos.length : amigosOnline.length})
+          {!verTodos && <Text style={styles.subtituloOnline}>  online</Text>}
+        </Text>
+        {amigos.length > 0 && (
+          <Pressable onPress={() => setVerTodos(v => !v)} hitSlop={8} style={CURSOR_WEB} accessibilityRole="button">
+            <Text style={styles.verTodos}>{verTodos ? 'Ver menos' : 'Ver todos'}</Text>
+          </Pressable>
+        )}
+      </View>
+      {amigosVisiveis.length > 0 ? (
+        amigosVisiveis.map(a => (
           <Linha key={a.id} usuario={a.outro} online={online.has(a.outro.id)}>
-            <Botao titulo="Remover" cor="#b71c1c" onPress={() => apagar(a)} disabled={ocupado} />
+            <BotaoMini titulo="Remover" onPress={() => apagar(a)} disabled={ocupado} />
           </Linha>
         ))
       ) : (
-        <Text style={styles.vazio}>Nenhum amigo adicionado.</Text>
+        <Text style={styles.vazio}>
+          {amigos.length === 0 ? 'Nenhum amigo adicionado.' : 'Nenhum amigo online agora. Toque em "Ver todos" para ver os offline.'}
+        </Text>
       )}
     </View>
   );
 }
 
+const MINI = StyleSheet.create({
+  perigo: { backgroundColor: 'rgba(127, 29, 29, 0.55)', borderColor: 'rgba(239, 68, 68, 0.5)' },
+  sucesso: { backgroundColor: 'rgba(22, 101, 52, 0.45)', borderColor: 'rgba(74, 222, 128, 0.5)' },
+  neutro: { backgroundColor: 'rgba(255, 255, 255, 0.06)', borderColor: 'rgba(255, 255, 255, 0.2)' },
+  rosa: { backgroundColor: 'rgba(255, 0, 85, 0.18)', borderColor: 'rgba(255, 46, 121, 0.7)' },
+});
+const COR_TEXTO: Record<Tipo, string> = { perigo: '#F87171', sucesso: '#4ADE80', neutro: '#D9CDD3', rosa: '#FF8FB5' };
+
 const styles = StyleSheet.create({
-  titulo: { color: '#fff', fontSize: 20, fontWeight: 'bold', marginTop: 10, marginBottom: 10 },
-  busca: { flexDirection: 'row', gap: 10, marginBottom: 10 },
-  input: { flex: 1, backgroundColor: '#121212', color: '#fff', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#333' },
-  btnBuscar: { backgroundColor: '#e91e63', paddingHorizontal: 15, justifyContent: 'center', borderRadius: 8 },
-  mensagem: { color: '#ffb300', textAlign: 'center', marginBottom: 10 },
-  item: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#2A2A2A', padding: 10, borderRadius: 8, marginBottom: 8, gap: 8 },
-  info: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  avatar: { width: 40, height: 40, borderRadius: 20 },
-  pontoOnline: { position: 'absolute', right: -1, bottom: -1, width: 13, height: 13, borderRadius: 7, backgroundColor: '#4CAF50', borderWidth: 2, borderColor: '#2A2A2A' },
-  nome: { color: '#fff', fontSize: 16, flexShrink: 1 },
+  titulo: { color: '#fff', fontSize: 19, fontWeight: '600', marginTop: 18, marginBottom: 10 },
+  tituloLinha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, marginBottom: 10 },
+  tituloSemMargem: { marginTop: 0, marginBottom: 0 },
+  verTodos: { color: ROSA_NEON, fontSize: 14 },
+  subtituloOnline: { color: '#4ADE80', fontSize: 14, fontWeight: '500' },
+  busca: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  campoBusca: { flex: 1, height: 42, borderRadius: 10, paddingLeft: 12 },
+  mensagem: { color: '#FFB800', textAlign: 'center', marginTop: 10 },
+  item: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10,
+    paddingVertical: 9, paddingHorizontal: 10, borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.10)',
+  },
+  nome: { flex: 1, color: '#fff', fontSize: 15.5, fontWeight: '500' },
   acoes: { flexDirection: 'row', gap: 6 },
-  botao: { padding: 8, borderRadius: 6 },
-  txtBotao: { color: '#fff', fontWeight: 'bold', fontSize: 13 },
-  situacao: { color: '#aaa', fontSize: 13 },
-  vazio: { color: '#aaa', fontStyle: 'italic', textAlign: 'center', marginBottom: 10 },
+  mini: { paddingHorizontal: 11, height: 28, borderRadius: 7, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  miniRealce: { boxShadow: '0 0 10px rgba(255, 46, 121, 0.35)' },
+  miniTexto: { fontSize: 13, fontWeight: '600' },
+  situacao: { color: '#9A8A92', fontSize: 13 },
+  vazio: { color: '#9A8A92', fontStyle: 'italic', textAlign: 'center', marginBottom: 10 },
 });

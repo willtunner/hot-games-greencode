@@ -1,33 +1,37 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
+import { TelaNeon, TituloNeon, GradeNeon, BotaoOpcaoNeon } from '../../components/neon';
+
+// Ícones neon otimizados (originais em assets/icones/sex-roons)
+const ICONES = {
+  coracoes: require('../../../assets/icones/sex-roons/app/heart.png'),
+  eleElaEla: require('../../../assets/icones/sex-roons/app/ele-ela-ela.png'),
+  elaEleEle: require('../../../assets/icones/sex-roons/app/ela-ele-ele.png'),
+};
 
 const OPCOES = [
-  { label: 'Ele / Ela / Ela', formacao: 'hmm' },
-  { label: 'Ele / Ele / Ela', formacao: 'hhm' },
+  { label: 'Ele / Ela / Ela', formacao: 'hmm', icone: ICONES.eleElaEla },
+  { label: 'Ele / Ele / Ela', formacao: 'hhm', icone: ICONES.elaEleEle },
 ];
 
 export default function TipoTrio() {
   const router = useRouter();
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.titulo}>Qual a formação do trio?</Text>
-      {OPCOES.map(op => (
-        <TouchableOpacity
-          key={op.formacao}
-          style={styles.card}
-          onPress={() => router.push({ pathname: '/trio/participantes', params: { formacao: op.formacao } })}
-        >
-          <Text style={styles.cardTexto}>{op.label}</Text>
-        </TouchableOpacity>
-      ))}
-    </View>
+    <TelaNeon larguraMaxima={680}>
+      <TituloNeon titulo="Qual a formação do trio?" icone={ICONES.coracoes} proporcaoIcone={1.176} alturaIcone={78} />
+
+      <GradeNeon larguraMinima={240} espaco={18}>
+        {OPCOES.map((op) => (
+          <BotaoOpcaoNeon
+            key={op.formacao}
+            titulo={op.label}
+            icone={op.icone}
+            proporcaoIcone={1.076}
+            onPress={() => router.push({ pathname: '/trio/participantes', params: { formacao: op.formacao } })}
+          />
+        ))}
+      </GradeNeon>
+    </TelaNeon>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#121212', padding: 20, justifyContent: 'center' },
-  titulo: { fontSize: 24, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 30 },
-  card: { backgroundColor: '#1E1E1E', padding: 30, borderRadius: 12, marginBottom: 15, alignItems: 'center', borderWidth: 1, borderColor: '#333' },
-  cardTexto: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
-});

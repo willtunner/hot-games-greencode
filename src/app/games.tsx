@@ -1,19 +1,37 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Alert, Platform, ActivityIndicator, RefreshControl } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { MinhaSala, SalaService } from '../services/SalaService';
 import { ParticipanteService } from '../services/ParticipanteService';
+import { LinearGradient } from 'expo-linear-gradient';
+import { rotuloGenero } from './game/Avatar';
+import { TelaNeon, GradeNeon, AvatarNeon, BotaoPrincipalNeon, CURSOR_WEB, ROSA_NEON, SOMBRA_TITULO } from '../components/neon';
+
+// Ícones dos botões (versões leves de assets/icons)
+const ICONES = {
+  abrir: require('../../assets/icons/app/open.png'),
+  midia: require('../../assets/icons/app/midia.png'),
+  sair: require('../../assets/icons/app/close.png'),
+};
+
+const rotuloTipo = (tipo: string | null) =>
+  tipo === 'trisal' ? 'Trio' : tipo === 'casais' ? 'Casais' : 'Casal';
 
 export default function Games() {
   const router = useRouter();
   const [salas, setSalas] = useState<MinhaSala[]>([]);
   const [loading, setLoading] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
   const [ocupada, setOcupada] = useState<string | null>(null);
   const [erro, setErro] = useState('');
+  // Salas em que alguém saiu: selo vermelho "SALA INATIVA"
+  const [inativas, setInativas] = useState<Set<string>>(new Set());
 
   const carregar = useCallback(async () => {
     try {
-      setSalas(await SalaService.listar());
+      const lista = await SalaService.listar();
+      setSalas(lista);
+      setInativas(await SalaService.comSaida(lista.map(s => s.id)));
       setErro('');
     } catch (error: any) {
       setErro(error.message);
@@ -61,61 +79,159 @@ export default function Games() {
     ]);
   };
 
-  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#e91e63" /></View>;
+  // Puxar para atualizar
+  const atualizar = async () => {
+    setAtualizando(true);
+    await carregar();
+    setAtualizando(false);
+  };
+
+  // Engrenagem no topo (ao lado do Voltar): abre as configurações
+  const engrenagem = (
+    <Pressable
+      onPress={() => router.push('/configuracoes')}
+      style={({ hovered, pressed }: any) => [styles.engrenagem, (hovered || pressed) && styles.engrenagemRealce, CURSOR_WEB]}
+      accessibilityRole="button"
+      accessibilityLabel="Configurações"
+    >
+      <Text style={styles.engrenagemTxt}>{'⚙︎'}</Text>
+    </Pressable>
+  );
+
+  const renderSala = (item: MinhaSala) => {
+    const inativa = inativas.has(item.id);
+    return (
+      // Moldura com borda em degradê (cinza → rosa) e brilho, igual à janela "Meu Perfil"
+      <LinearGradient
+        key={item.id}
+        colors={['rgba(255, 255, 255, 0.16)', 'rgba(255, 46, 121, 0.55)', '#FF2E79']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.moldura}
+      >
+        <View style={styles.card}>
+          {/* Cabeçalho: coração + tipo da sala; selo verde (ativa) ou vermelho (alguém saiu) */}
+          <View style={styles.cabecalho}>
+            <View style={styles.tituloLinha}>
+              <Text style={styles.coracao}>♡</Text>
+              <Text style={styles.tituloSala} numberOfLines={1}>{rotuloTipo(item.tipo)}</Text>
+            </View>
+            <View style={[styles.selo, inativa ? styles.seloInativo : styles.seloAtivo]}>
+              <View style={[styles.seloPonto, { backgroundColor: inativa ? '#F87171' : '#4ADE80' }]} />
+              <Text style={[styles.seloTexto, { color: inativa ? '#F87171' : '#4ADE80' }]}>{inativa ? 'SALA INATIVA' : 'SALA ATIVA'}</Text>
+            </View>
+          </View>
+          <Text style={styles.info}>
+            {item.sou_criador ? 'Criada por você' : 'Você entrou'}
+            {item.data ? ` • ${new Date(item.data).toLocaleDateString('pt-BR')}` : ''}
+          </Text>
+
+          {/* Jogadores da sala, em linhas como a lista de amigos */}
+          <Text style={styles.secao}>Jogadores ({item.jogadores.length})</Text>
+          {item.jogadores.length ? item.jogadores.map((j, i) => (
+            <View key={j.id ?? i} style={styles.jogador}>
+              <AvatarNeon uri={j.avatar_url} genero={j.genero} tamanho={34} anel={false} />
+              <Text style={styles.jogadorNome} numberOfLines={1}>{j.nickname || 'Jogador'}</Text>
+              <Text style={styles.jogadorGenero}>{rotuloGenero(j.genero)}</Text>
+            </View>
+          )) : <Text style={styles.info}>Sala sem jogadores</Text>}
+
+          <View style={[styles.linha, { marginTop: 18 }]}>
+            <BotaoPrincipalNeon titulo="Abrir sala" iconeImagem={ICONES.abrir} proporcaoIconeImagem={0.896} raio={12} onPress={() => abrir(item)} style={styles.flex} />
+            <BotaoPrincipalNeon
+              titulo="Mídias"
+              iconeImagem={ICONES.midia}
+              proporcaoIconeImagem={1.231}
+              variante="secundario"
+              raio={12}
+              onPress={() => router.push({ pathname: '/midias', params: { salaId: item.id } })}
+              style={styles.flex}
+            />
+          </View>
+          <BotaoPrincipalNeon
+            titulo={item.sou_criador ? 'Excluir sala' : 'Sair da sala'}
+            iconeImagem={ICONES.sair}
+            proporcaoIconeImagem={0.896}
+            variante="perigo"
+            raio={12}
+            onPress={() => confirmar(item)}
+            carregando={ocupada === item.id}
+            desabilitado={!!ocupada}
+            style={styles.sair}
+          />
+        </View>
+      </LinearGradient>
+    );
+  };
 
   return (
-    <View style={styles.tela}>
-      <Text style={styles.titulo}>Games</Text>
+    <TelaNeon
+      acaoTopo={engrenagem}
+      centralizar={false}
+      larguraMaxima={900}
+      refreshControl={<RefreshControl refreshing={atualizando} onRefresh={atualizar} tintColor={ROSA_NEON} colors={[ROSA_NEON]} />}
+    >
+      <Text style={styles.titulo} accessibilityRole="header">Games</Text>
       {!!erro && <Text style={styles.erro}>{erro}</Text>}
-      <FlatList
-        data={salas}
-        keyExtractor={item => item.id}
-        contentContainerStyle={styles.lista}
-        ListEmptyComponent={<Text style={styles.vazio}>Você ainda não participa de nenhuma sala.</Text>}
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <Text style={styles.nomes}>
-              {item.jogadores.map(j => j.nickname).filter(Boolean).join(', ') || 'Sala sem jogadores'}
-            </Text>
-            <Text style={styles.info}>
-              {item.sou_criador ? 'Criada por você' : 'Você entrou'}
-              {item.data ? ` • ${new Date(item.data).toLocaleDateString('pt-BR')}` : ''}
-            </Text>
-            <TouchableOpacity style={styles.abrir} onPress={() => abrir(item)}>
-              <Text style={styles.txtBotao}>Abrir sala</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.midias}
-              onPress={() => router.push({ pathname: '/midias', params: { salaId: item.id } })}
-            >
-              <Text style={styles.txtBotao}>📷 Mídias</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.botao, ocupada === item.id && { opacity: 0.5 }]}
-              onPress={() => confirmar(item)}
-              disabled={!!ocupada}
-            >
-              <Text style={styles.txtBotao}>{item.sou_criador ? 'Excluir sala' : 'Sair da sala'}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      />
-    </View>
+
+      {loading ? (
+        <ActivityIndicator size="large" color={ROSA_NEON} style={{ marginTop: 30 }} />
+      ) : salas.length === 0 ? (
+        <Text style={styles.vazio}>Você ainda não participa de nenhuma sala.</Text>
+      ) : (
+        // Um cartão por linha no celular; dois lado a lado em telas largas
+        <GradeNeon larguraMinima={380} espaco={18} maxColunas={2} alinhar="inicio">
+          {salas.map(renderSala)}
+        </GradeNeon>
+      )}
+    </TelaNeon>
   );
 }
 
 const styles = StyleSheet.create({
-  tela: { flex: 1, backgroundColor: '#121212', padding: 20 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#121212' },
-  titulo: { fontSize: 28, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 20 },
-  lista: { width: '100%', maxWidth: 640, alignSelf: 'center' },
-  card: { backgroundColor: '#1E1E1E', padding: 15, borderRadius: 12, marginBottom: 15, borderWidth: 1, borderColor: '#333' },
-  nomes: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  info: { color: '#aaa', marginTop: 5 },
-  botao: { backgroundColor: '#b71c1c', padding: 12, borderRadius: 8, alignItems: 'center', marginTop: 12 },
-  abrir: { backgroundColor: '#e91e63', padding: 12, borderRadius: 8, alignItems: 'center', marginTop: 12 },
-  midias: { backgroundColor: '#333', padding: 12, borderRadius: 8, alignItems: 'center', marginTop: 12, borderWidth: 1, borderColor: '#e91e63' },
-  txtBotao: { color: '#fff', fontWeight: 'bold' },
-  vazio: { color: '#aaa', textAlign: 'center', marginTop: 20 },
-  erro: { color: '#ffb300', textAlign: 'center', marginBottom: 15 },
+  titulo: {
+    fontSize: 34, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginTop: 14, marginBottom: 28,
+    textShadowColor: SOMBRA_TITULO, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
+  },
+  // Mesmo visual da janela "Meu Perfil": vidro escuro, cantos bem arredondados, borda em degradê com brilho
+  moldura: { flex: 1, borderRadius: 26, padding: 1.5, boxShadow: '0 0 30px 3px rgba(255, 46, 121, 0.28)' },
+  card: { flex: 1, borderRadius: 25, padding: 24, backgroundColor: 'rgba(26, 19, 23, 0.97)' },
+  cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  tituloLinha: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
+  coracao: {
+    color: ROSA_NEON, fontSize: 30, lineHeight: 34,
+    textShadowColor: 'rgba(255, 46, 121, 0.9)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 10,
+  },
+  tituloSala: {
+    color: '#fff', fontSize: 27, fontWeight: 'bold', flexShrink: 1,
+    textShadowColor: SOMBRA_TITULO, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
+  },
+  secao: { color: '#fff', fontSize: 17, fontWeight: '600', marginTop: 18, marginBottom: 10 },
+  jogador: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8,
+    paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.10)',
+  },
+  jogadorNome: { flex: 1, color: '#fff', fontSize: 15.5, fontWeight: '500' },
+  jogadorGenero: { color: '#9A8A92', fontSize: 13 },
+  selo: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    paddingHorizontal: 12, height: 28, borderRadius: 14, borderWidth: 1,
+  },
+  seloAtivo: { backgroundColor: 'rgba(22, 163, 74, 0.14)', borderColor: 'rgba(74, 222, 128, 0.6)', boxShadow: '0 0 10px rgba(74, 222, 128, 0.25)' },
+  seloInativo: { backgroundColor: 'rgba(220, 38, 38, 0.14)', borderColor: 'rgba(248, 113, 113, 0.6)', boxShadow: '0 0 10px rgba(248, 113, 113, 0.25)' },
+  seloPonto: { width: 7, height: 7, borderRadius: 4 },
+  seloTexto: { fontSize: 12.5, fontWeight: '600', letterSpacing: 1 },
+  info: { color: '#9A8A92', fontSize: 15.5, marginTop: 8 },
+  linha: { flexDirection: 'row', gap: 14 },
+  flex: { flex: 1 },
+  sair: { marginTop: 14 },
+  engrenagem: {
+    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(28, 22, 26, 0.85)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  engrenagemRealce: { borderColor: ROSA_NEON, boxShadow: '0 0 12px rgba(255, 46, 121, 0.5)' },
+  engrenagemTxt: { color: '#fff', fontSize: 24, marginTop: -2 },
+  vazio: { color: '#9A8A92', textAlign: 'center', marginTop: 20, fontSize: 15 },
+  erro: { color: '#FFB800', textAlign: 'center', marginBottom: 15 },
 });

@@ -10,7 +10,7 @@ const DESTINO_FIXO: Record<string, string> = {
 };
 // Telas já no visual neon (usam <TelaNeon>, que desenha o próprio Voltar neon).
 // Nelas a barra antiga some. Ao migrar uma tela, adicione a rota aqui.
-export const TELAS_NEON = ['/casal/tipo', '/casal/participantes'];
+export const TELAS_NEON = ['/casal/tipo', '/casal/participantes', '/admin/dashboard', '/trio/tipo', '/trio/participantes', '/grupo', '/configuracoes', '/game/HotGame', '/games'];
 
 interface Props {
   /** Visual neon (rosa brilhante, sem barra de fundo) — usado pela TelaNeon */

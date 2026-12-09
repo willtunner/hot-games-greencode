@@ -14,12 +14,14 @@ interface Props {
   tamanho?: number;
   /** Anel rosa com brilho em volta da foto */
   anel?: boolean;
+  /** Cor do anel (padrão: rosa) */
+  corAnel?: string;
   /** Bolinha verde (online) ou cinza (offline) no canto */
   status?: 'online' | 'offline';
   style?: StyleProp<ViewStyle>;
 }
 
-export function AvatarNeon({ uri, genero, tamanho = 46, anel = true, status, style }: Props) {
+export function AvatarNeon({ uri, genero, tamanho = 46, anel = true, corAnel, status, style }: Props) {
   const ponto = Math.max(11, Math.round(tamanho * 0.24));
   return (
     <View style={[{ width: tamanho, height: tamanho }, style]}>
@@ -28,6 +30,7 @@ export function AvatarNeon({ uri, genero, tamanho = 46, anel = true, status, sty
         style={[
           { width: tamanho, height: tamanho, borderRadius: tamanho / 2 },
           anel && styles.anel,
+          anel && !!corAnel && { borderColor: corAnel, boxShadow: `0 0 12px 1px ${corAnel}99` },
         ]}
       />
       {status && (

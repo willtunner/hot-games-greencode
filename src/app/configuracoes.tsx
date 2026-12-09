@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator,
-  Alert, Platform, Image, RefreshControl,
+  View, Text, Pressable, StyleSheet, ActivityIndicator, Alert, Platform, Image, RefreshControl, useWindowDimensions,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AuthService } from '../services/AuthService';
 import { Perfil, ProfileService } from '../services/ProfileService';
-import { RadioGroup } from '../components/ui/RadioGroup';
+import {
+  TelaNeon, CartaoNeon, CampoNeon, OpcoesPilula, BotaoPrincipalNeon, avatarPadrao,
+  AMARELO_NEON, CURSOR_WEB, ROSA_NEON, SOMBRA_TITULO,
+} from '../components/neon';
 import {
   RelacionamentoService, SituacaoRelacionamento, TipoRelacionamento, Relacionamento,
-  descreverRelacionamento, nomeDaPessoa, papelNoRelacionamento, rotuloTipo,
+  nomeDaPessoa, papelNoRelacionamento, rotuloTipo,
 } from '../services/RelacionamentoService';
 import { ConfigService, TIMER_MAXIMO } from '../services/ConfigService';
 import { ItemService, ItemJogo } from '../services/ItemService';
@@ -40,11 +43,10 @@ const confirmar = (titulo: string, msg: string, acao: () => void) => {
   }
 };
 
-const somenteNumeros = (t: string) => {
-  const d = t.replace(/\D/g, '').slice(0, 2);
-  if (!d) return '';
-  return String(Math.min(TIMER_MAXIMO, Number(d)));
-};
+const CORACOES = require('../../assets/icones/sex-roons/app/heart.png');
+
+// Mantém o timer entre 0 e o máximo
+const limitar = (n: number) => Math.max(0, Math.min(TIMER_MAXIMO, n));
 
 export default function Configuracoes() {
   const router = useRouter();
@@ -160,28 +162,29 @@ export default function Configuracoes() {
   };
 
   const blocoItens = (tipo: 'brinquedo' | 'lugar', titulo: string, texto: string) => (
-    <View style={styles.bloco}>
+    <CartaoNeon style={styles.bloco}>
       <Text style={styles.blocoTitulo}>{titulo}</Text>
       {logado ? (
         <>
-          <Text style={styles.texto}>{texto}</Text>
+          {!!texto && <Text style={styles.texto}>{texto}</Text>}
           <GradeItens
             itens={itens.filter(i => i.tipo === tipo)}
             selecionados={meusItens}
             onAlternar={alternarItem}
             vazio="Nenhum cadastrado ainda."
+            formato={tipo === 'lugar' ? 'pilula' : 'quadrado'}
           />
           {!!erroItens && <Text style={styles.erro}>{erroItens}</Text>}
         </>
       ) : (
         <Text style={styles.texto}>Entre na sua conta para marcar o que você tem.</Text>
       )}
-    </View>
+    </CartaoNeon>
   );
 
   const salvarTimers = async () => {
-    const a = Number(timer1 || 0);
-    const b = Number(timer2 || 0);
+    const a = limitar(Number(timer1 || 0));
+    const b = limitar(Number(timer2 || 0));
     await ConfigService.salvarTimers(a, b);
     setTimer1(String(a));
     setTimer2(String(b));
@@ -189,15 +192,33 @@ export default function Configuracoes() {
     setTimeout(() => setTimerSalvo(false), 2500);
   };
 
+  const { width } = useWindowDimensions();
+  const estreito = width < 520;
+
   if (carregando && !perfil && !timer1) {
-    return <View style={styles.center}><ActivityIndicator size="large" color="#e91e63" /></View>;
+    return (
+      <TelaNeon divisor larguraMaxima={560}>
+        <ActivityIndicator size="large" color={ROSA_NEON} />
+      </TelaNeon>
+    );
   }
 
   const { atual, enviado, recebidos } = situacao;
 
+  // Foto redonda com a etiqueta "Ele" / "Ela" embaixo
+  const fotoComEtiqueta = (p: { avatar_url?: string | null; genero?: string | null } | null) => (
+    <View style={styles.fotoCaixa}>
+      <Image source={{ uri: p?.avatar_url || avatarPadrao(p?.genero) }} style={styles.foto} />
+      <View style={styles.etiqueta}>
+        <Text style={styles.etiquetaTexto}>{(p?.genero ?? '').toLowerCase() === 'mulher' ? 'Ela' : 'Ele'}</Text>
+      </View>
+    </View>
+  );
+
+  // Pessoa num pedido (foto pequena + nome)
   const pessoa = (rel: Relacionamento) => (
     <View style={styles.pessoa}>
-      {!!rel.outro.avatar_url && <Image source={{ uri: rel.outro.avatar_url }} style={styles.avatar} />}
+      <Image source={{ uri: rel.outro.avatar_url || avatarPadrao(rel.outro.genero) }} style={styles.avatar} />
       <View style={{ flex: 1 }}>
         <Text style={styles.nomePessoa}>{nomeDaPessoa(rel.outro)}</Text>
         {!!rel.outro.nickname && <Text style={styles.nick}>@{rel.outro.nickname}</Text>}
@@ -205,14 +226,21 @@ export default function Configuracoes() {
     </View>
   );
 
+  const linhaDourada = (
+    <LinearGradient
+      colors={['rgba(245, 197, 24, 0.25)', AMARELO_NEON, 'rgba(245, 197, 24, 0.25)']}
+      start={{ x: 0, y: 0.5 }}
+      end={{ x: 1, y: 0.5 }}
+      style={styles.linhaDourada}
+    />
+  );
+
   const blocoConjuge = () => {
     if (!logado) {
       return (
         <>
           <Text style={styles.texto}>Entre na sua conta para adicionar um cônjuge.</Text>
-          <TouchableOpacity style={styles.btnPrimario} onPress={() => router.push('/online/login')}>
-            <Text style={styles.txtBtn}>Fazer login</Text>
-          </TouchableOpacity>
+          <BotaoPrincipalNeon titulo="Fazer login" raio={10} tamanho="sm" onPress={() => router.push('/online/login')} />
         </>
       );
     }
@@ -229,79 +257,92 @@ export default function Configuracoes() {
               {perfil ? ` Você vai aparecer como ${papelNoRelacionamento(r.tipo, perfil.genero)} de ${nomeDaPessoa(r.outro)}.` : ''}
             </Text>
             <View style={styles.linha}>
-              <TouchableOpacity
-                style={[styles.btnSecundario, styles.flex]}
-                onPress={() => executar(() => RelacionamentoService.responder(r.id, false))}
-                disabled={ocupado}
-              >
-                <Text style={styles.txtSecundario}>Recusar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.btnPrimario, styles.flex, { marginTop: 0 }]}
+              <BotaoPrincipalNeon
+                titulo="Recusar" variante="contorno" raio={10} tamanho="sm" style={styles.flex}
+                onPress={() => executar(() => RelacionamentoService.responder(r.id, false))} desabilitado={ocupado}
+              />
+              <BotaoPrincipalNeon
+                titulo="Aceitar" variante="sucesso" raio={10} tamanho="sm" style={styles.flex}
                 onPress={() => executar(() => RelacionamentoService.responder(r.id, true), 'Agora vocês aparecem juntos no perfil! 💕')}
-                disabled={ocupado}
-              >
-                <Text style={styles.txtBtn}>Aceitar</Text>
-              </TouchableOpacity>
+                desabilitado={ocupado}
+              />
             </View>
           </View>
         ))}
 
         {atual ? (
-          // Cônjuge confirmado
-          <View style={styles.confirmado}>
-            {pessoa(atual)}
-            <Text style={styles.relacao}>💍 {perfil ? descreverRelacionamento(perfil, atual) : rotuloTipo(atual.tipo)}</Text>
-            <Text style={styles.nick}>{rotuloTipo(atual.tipo)}</Text>
-            <TouchableOpacity style={styles.btnPerigo} onPress={() => removerConjuge(atual)} disabled={ocupado}>
-              <Text style={styles.txtBtn}>Remover cônjuge</Text>
-            </TouchableOpacity>
-          </View>
+          // Cônjuge confirmado: as duas fotos ligadas por uma linha dourada com corações
+          <>
+            <View style={[styles.casal, estreito && styles.casalEstreito]}>
+              <View style={styles.uniao}>
+                {fotoComEtiqueta(perfil)}
+                <View style={styles.meio}>
+                  <View style={styles.meioLinha}>
+                    {linhaDourada}
+                    <Image source={CORACOES} style={styles.coracoes} resizeMode="contain" />
+                    {linhaDourada}
+                  </View>
+                  <Text style={styles.meioTexto} numberOfLines={1}>{rotuloTipo(atual.tipo)} • União Vinculada</Text>
+                </View>
+                {fotoComEtiqueta(atual.outro)}
+              </View>
+              <View style={[styles.nomesCasal, estreito && { alignItems: 'center' }]}>
+                <Text style={styles.nomesTexto} numberOfLines={2}>
+                  {perfil ? nomeDaPessoa(perfil) : 'Você'} & {nomeDaPessoa(atual.outro)}
+                </Text>
+                <Text style={styles.nick}>Parceiros vinculados no jogo</Text>
+              </View>
+            </View>
+            <BotaoPrincipalNeon
+              titulo="Desvincular cônjuge"
+              iconeEsquerda="💔"
+              variante="perigo"
+              raio={10}
+              tamanho="sm"
+              onPress={() => removerConjuge(atual)}
+              desabilitado={ocupado}
+              style={styles.desvincular}
+            />
+          </>
         ) : (
           <>
-            <RadioGroup opcoes={OPCOES} valorSelecionado={estado} onChange={v => { setEstado(v as Estado); setErro(''); }} />
+            <OpcoesPilula opcoes={OPCOES} valor={estado} onChange={v => { setEstado(v as Estado); setErro(''); }} />
 
             {estado === 'solteiro' ? (
-              <Text style={styles.texto}>Você aparece como solteira(o). Para adicionar alguém, escolha outra opção.</Text>
+              <Text style={[styles.texto, { marginTop: 12 }]}>Você aparece como solteira(o). Para adicionar alguém, escolha outra opção.</Text>
             ) : enviado ? (
               // Pedido enviado aguardando
-              <View style={styles.pedido}>
+              <View style={[styles.pedido, { marginTop: 14 }]}>
                 <Text style={styles.pedidoTitulo}>⏳ Aguardando resposta</Text>
                 {pessoa(enviado)}
                 <Text style={styles.texto}>
                   Pedido de <Text style={styles.destaque}>{rotuloTipo(enviado.tipo)}</Text> enviado. Só aparece no perfil depois que {nomeDaPessoa(enviado.outro)} aceitar.
                 </Text>
-                <TouchableOpacity
-                  style={styles.btnSecundario}
+                <BotaoPrincipalNeon
+                  titulo="Cancelar pedido" variante="contorno" raio={10} tamanho="sm"
                   onPress={() => executar(() => RelacionamentoService.remover(enviado.id), 'Pedido cancelado.')}
-                  disabled={ocupado}
-                >
-                  <Text style={styles.txtSecundario}>Cancelar pedido</Text>
-                </TouchableOpacity>
+                  desabilitado={ocupado}
+                />
               </View>
             ) : (
-              <>
-                <Text style={styles.label}>E-mail ou nickname da pessoa</Text>
-                <TextInput
-                  style={styles.input}
+              <View style={{ marginTop: 14 }}>
+                <CampoNeon
+                  rotulo="E-mail ou nickname da pessoa"
                   value={alvo}
                   onChangeText={t => { setAlvo(t); if (erro) setErro(''); }}
                   placeholder="ex.: rachel@email.com ou rachel"
-                  placeholderTextColor="#777"
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="email-address"
                   onSubmitEditing={enviarPedido}
                   editable={!ocupado}
+                  estiloCaixa={{ marginBottom: 12 }}
                 />
-                <TouchableOpacity
-                  style={[styles.btnPrimario, (ocupado || !alvo.trim()) && { opacity: 0.5 }]}
-                  onPress={enviarPedido}
-                  disabled={ocupado || !alvo.trim()}
-                >
-                  {ocupado ? <ActivityIndicator color="#fff" /> : <Text style={styles.txtBtn}>Enviar pedido</Text>}
-                </TouchableOpacity>
-              </>
+                <BotaoPrincipalNeon
+                  titulo="Enviar pedido" raio={10} tamanho="sm"
+                  onPress={enviarPedido} carregando={ocupado} desabilitado={!alvo.trim()}
+                />
+              </View>
             )}
           </>
         )}
@@ -310,96 +351,120 @@ export default function Configuracoes() {
     );
   };
 
-  return (
-    <ScrollView
-      style={styles.tela}
-      contentContainerStyle={styles.conteudo}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={carregando} onRefresh={carregar} tintColor="#e91e63" />}
-    >
-      <View style={styles.largura}>
-        <Text style={styles.titulo}>Configurações</Text>
-
-        {/* Bloco 1: Cônjuge */}
-        <View style={styles.bloco}>
-          <Text style={styles.blocoTitulo}>💍 Cônjuge</Text>
-          {blocoConjuge()}
-        </View>
-
-        {/* Blocos 2 e 3: brinquedos e lugares que tenho */}
-        {blocoItens('brinquedo', '🧸 Meus brinquedos',
-          'Toque para marcar o que você tem. Os jogos que usam esses brinquedos aparecem com mais frequência, e os que pedem algo que ninguém da partida tem ficam de fora.')}
-        {blocoItens('lugar', '🛏️ Meus lugares',
-          'Toque para marcar os lugares disponíveis. Funciona igual aos brinquedos.')}
-
-        {/* Bloco 4: Timer da foto */}
-        <View style={styles.bloco}>
-          <Text style={styles.blocoTitulo}>⏱️ Timer da foto</Text>
-          <Text style={styles.texto}>
-            Tempos dos dois botões de temporizador da câmera, de 0 a {TIMER_MAXIMO} segundos. Fica salvo neste aparelho.
-          </Text>
-          <View style={styles.linha}>
-            <View style={styles.flex}>
-              <Text style={styles.label}>Timer 1 (s)</Text>
-              <TextInput
-                style={[styles.input, styles.inputNumero]}
-                value={timer1}
-                onChangeText={t => setTimer1(somenteNumeros(t))}
-                keyboardType="number-pad"
-                maxLength={2}
-                placeholder="5"
-                placeholderTextColor="#777"
-              />
-            </View>
-            <View style={styles.flex}>
-              <Text style={styles.label}>Timer 2 (s)</Text>
-              <TextInput
-                style={[styles.input, styles.inputNumero]}
-                value={timer2}
-                onChangeText={t => setTimer2(somenteNumeros(t))}
-                keyboardType="number-pad"
-                maxLength={2}
-                placeholder="10"
-                placeholderTextColor="#777"
-              />
-            </View>
-          </View>
-          <TouchableOpacity style={styles.btnPrimario} onPress={salvarTimers}>
-            <Text style={styles.txtBtn}>{timerSalvo ? 'Salvo! ✅' : 'Salvar timers'}</Text>
-          </TouchableOpacity>
-        </View>
+  // Caixa "Timer 1: 5s  −  +" (segurar o botão muda de 5 em 5)
+  const timerCaixa = (rotulo: string, valor: string, mudar: (v: string) => void) => {
+    const n = Number(valor || 0);
+    const passo = (d: number) => mudar(String(limitar(n + d)));
+    const botao = (simbolo: string, d: number) => (
+      <Pressable
+        onPress={() => passo(d)}
+        onLongPress={() => passo(d * 5)}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`${d > 0 ? 'Aumentar' : 'Diminuir'} ${rotulo}`}
+        style={({ hovered, pressed }: any) => [styles.passo, (hovered || pressed) && styles.passoRealce, CURSOR_WEB]}
+      >
+        <Text style={styles.passoTexto}>{simbolo}</Text>
+      </Pressable>
+    );
+    return (
+      <View style={styles.timer}>
+        <Text style={styles.timerTexto}>
+          <Text style={styles.timerRotulo}>{rotulo}: </Text>{n}s
+        </Text>
+        {botao('−', -1)}
+        {botao('+', 1)}
       </View>
-    </ScrollView>
+    );
+  };
+
+  return (
+    <TelaNeon
+      divisor
+      centralizar={false}
+      larguraMaxima={560}
+      refreshControl={<RefreshControl refreshing={carregando} onRefresh={carregar} tintColor={ROSA_NEON} colors={[ROSA_NEON]} />}
+    >
+      <Text style={styles.titulo} accessibilityRole="header">Configurações 💖</Text>
+
+      {/* Bloco 1: Cônjuge */}
+      <CartaoNeon style={styles.bloco}>
+        <Text style={styles.blocoTitulo}>💍 Cônjuge{atual ? ` (${rotuloTipo(atual.tipo)})` : ''}</Text>
+        {blocoConjuge()}
+      </CartaoNeon>
+
+      {/* Blocos 2 e 3: brinquedos e lugares que tenho */}
+      {blocoItens('brinquedo', '🧸 Meus brinquedos', 'Toque para marcar o que você tem.')}
+      {blocoItens('lugar', '🛏️ Meus lugares', '')}
+
+      {/* Bloco 4: Timer da foto (fica salvo neste aparelho) */}
+      <CartaoNeon style={styles.bloco}>
+        <Text style={styles.blocoTitulo}>⏱️ Timer da foto (0-{TIMER_MAXIMO}s)</Text>
+        <View style={[styles.linha, estreito && { flexDirection: 'column' }]}>
+          {timerCaixa('Timer 1', timer1, setTimer1)}
+          {timerCaixa('Timer 2', timer2, setTimer2)}
+        </View>
+        <BotaoPrincipalNeon titulo={timerSalvo ? 'Salvo! ✅' : 'Salvar timers'} raio={10} tamanho="sm" onPress={salvarTimers} style={{ marginTop: 14 }} />
+      </CartaoNeon>
+    </TelaNeon>
   );
 }
 
 const styles = StyleSheet.create({
-  tela: { flex: 1, backgroundColor: '#121212' },
-  conteudo: { padding: 20, paddingTop: 70, paddingBottom: 40 },
-  largura: { width: '100%', maxWidth: 560, alignSelf: 'center' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#121212' },
-  titulo: { fontSize: 28, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 24 },
-  bloco: { backgroundColor: '#1E1E1E', borderRadius: 14, borderWidth: 1, borderColor: '#333', padding: 18, marginBottom: 20 },
-  blocoTitulo: { color: '#fff', fontSize: 20, fontWeight: 'bold', marginBottom: 12 },
-  texto: { color: '#bbb', fontSize: 15, lineHeight: 21, marginBottom: 12 },
-  destaque: { color: '#e91e63', fontWeight: 'bold' },
-  label: { color: '#e91e63', fontWeight: 'bold', marginBottom: 6 },
-  input: { backgroundColor: '#121212', color: '#fff', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#333', fontSize: 16 },
-  inputNumero: { textAlign: 'center', fontSize: 20, fontWeight: 'bold' },
+  titulo: {
+    fontSize: 32, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginTop: 18, marginBottom: 26,
+    textShadowColor: SOMBRA_TITULO, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
+  },
+  bloco: { marginBottom: 22, padding: 20 },
+  blocoTitulo: { color: '#fff', fontSize: 19, fontWeight: 'bold', marginBottom: 12 },
+  texto: { color: '#B9A9B1', fontSize: 15, lineHeight: 21, marginBottom: 14 },
+  destaque: { color: ROSA_NEON, fontWeight: 'bold' },
   linha: { flexDirection: 'row', gap: 12 },
   flex: { flex: 1 },
+  erro: { color: '#FFB800', textAlign: 'center', marginTop: 12 },
+
+  // Pedidos
   pessoa: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
-  avatar: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: '#e91e63' },
-  nomePessoa: { color: '#fff', fontSize: 17, fontWeight: 'bold' },
-  nick: { color: '#888', fontSize: 13 },
-  pedido: { backgroundColor: '#2A2A2A', borderRadius: 12, padding: 14, marginBottom: 14 },
-  pedidoTitulo: { color: '#ffb300', fontWeight: 'bold', marginBottom: 10 },
-  confirmado: { backgroundColor: '#2A2A2A', borderRadius: 12, padding: 14 },
-  relacao: { color: '#fff', fontSize: 17, fontWeight: 'bold', marginBottom: 4 },
-  erro: { color: '#ffb300', textAlign: 'center', marginTop: 12 },
-  btnPrimario: { backgroundColor: '#e91e63', padding: 14, borderRadius: 10, alignItems: 'center', marginTop: 14 },
-  btnSecundario: { padding: 13, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: '#555' },
-  btnPerigo: { backgroundColor: '#b71c1c', padding: 13, borderRadius: 10, alignItems: 'center', marginTop: 14 },
-  txtBtn: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-  txtSecundario: { color: '#ccc', fontWeight: 'bold', fontSize: 16 },
+  avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: ROSA_NEON },
+  nomePessoa: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  nick: { color: '#9A8A92', fontSize: 13 },
+  pedido: {
+    backgroundColor: 'rgba(255, 255, 255, 0.04)', borderRadius: 12, padding: 14, marginBottom: 14,
+    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.10)',
+  },
+  pedidoTitulo: { color: '#FFB800', fontWeight: 'bold', marginBottom: 10 },
+
+  // Cônjuge vinculado
+  casal: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  casalEstreito: { flexDirection: 'column', alignItems: 'stretch' },
+  uniao: { flex: 1.25, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+  fotoCaixa: { alignItems: 'center' },
+  foto: {
+    width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: ROSA_NEON,
+    boxShadow: '0 0 10px rgba(255, 46, 121, 0.55)', backgroundColor: '#1A1317',
+  },
+  etiqueta: {
+    marginTop: -10, paddingHorizontal: 8, height: 18, borderRadius: 9, justifyContent: 'center',
+    backgroundColor: 'rgba(20, 14, 18, 0.95)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  etiquetaTexto: { color: '#E6DADF', fontSize: 11 },
+  meio: { flex: 1, alignItems: 'center', minWidth: 0, marginBottom: 8 },
+  meioLinha: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
+  linhaDourada: { flex: 1, height: 2, borderRadius: 1 },
+  coracoes: { width: 34, height: 30, marginHorizontal: 4 },
+  meioTexto: { color: '#9A8A92', fontSize: 11.5, marginTop: 2 },
+  nomesCasal: { flex: 1, minWidth: 0 },
+  nomesTexto: { color: '#fff', fontSize: 19, fontWeight: 'bold' },
+  desvincular: { marginTop: 16 },
+
+  // Timer
+  timer: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, height: 46, paddingLeft: 14, paddingRight: 6,
+    borderRadius: 10, backgroundColor: 'rgba(255, 255, 255, 0.04)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  timerTexto: { flex: 1, color: '#fff', fontSize: 16 },
+  timerRotulo: { color: '#9A8A92' },
+  passo: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  passoRealce: { backgroundColor: 'rgba(255, 46, 121, 0.15)' },
+  passoTexto: { color: '#fff', fontSize: 22, lineHeight: 24 },
 });

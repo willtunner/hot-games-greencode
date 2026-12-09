@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Image } from 'react-native';
+import { Text, StyleSheet, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { AmigosOnlineModal } from '../../components/convites/AmigosOnlineModal';
+import { ConvidarAmigoModal } from '../../components/convites/ConvidarAmigoModal';
+import { CartaoParticipante } from '../../components/participantes/CartaoParticipante';
+import { TelaNeon, TituloNeon, GradeNeon, BotaoPrincipalNeon } from '../../components/neon';
 import { useAmizades } from '../../hooks/useAmizades';
 import { AuthService } from '../../services/AuthService';
 import { GrupoService, SalaGrupo } from '../../services/GrupoService';
@@ -9,7 +11,8 @@ import { ParticipanteService } from '../../services/ParticipanteService';
 import { Perfil, ProfileService } from '../../services/ProfileService';
 import type { Jogador } from '../../services/ConviteService';
 import type { Papel } from '../../services/tags';
-import { rotuloGenero } from '../game/Avatar';
+
+const CORACOES = require('../../../assets/icones/sex-roons/app/heart.png');
 
 const FORMACOES: Record<string, Papel[]> = {
   hmm: ['homem', 'mulher', 'mulher'],
@@ -80,7 +83,7 @@ export default function ParticipantesTrio() {
   const naSala: Partial<Jogador>[] = dados
     ? dados.sala.dados_jogadores
     : !salaId && perfil && minhaVaga >= 0
-      ? [{ id: perfil.id, nickname: perfil.nickname || perfil.nome, idade: perfil.idade, genero: meuGenero, avatar_url: perfil.avatar_url }]
+      ? [{ id: perfil.id, nickname: perfil.nickname || perfil.nome, idade: perfil.idade, genero: meuGenero, orientacao: perfil.orientacao?.toLowerCase(), avatar_url: perfil.avatar_url }]
       : [];
   naSala.forEach(j => {
     const i = formacao.findIndex((g, n) => g === j.genero?.toLowerCase() && !jogadores[n]);
@@ -137,92 +140,75 @@ export default function ParticipantesTrio() {
     await carregarSala();
   });
 
-  return (
-    <ScrollView style={styles.tela} contentContainerStyle={styles.container}>
-      <View style={styles.largura}>
-        <Text style={styles.titulo}>Quem vai jogar?</Text>
-        {!!mensagem && <Text style={styles.mensagem}>{mensagem}</Text>}
-        {!carregandoPerfil && !salaId && minhaVaga < 0 && (
-          <Text style={styles.mensagem}>
-            {perfil ? 'Seu gênero não combina com essa formação. Volte e escolha outra.' : 'Faça login para jogar.'}
-          </Text>
-        )}
+  // Quem monta a partida vê o "Continuar" (fica apagado até as 3 vagas estarem preenchidas)
+  const mostrarContinuar = souCriador || (!salaId && minhaVaga >= 0);
+  // Em telas largas os 3 cartões ficam lado a lado, numa versão um pouco menor
+  const { width } = useWindowDimensions();
+  const tresColunas = width >= 1000;
 
+  return (
+    <TelaNeon larguraMaxima={1140}>
+      <TituloNeon titulo="Quem vai jogar?" icone={CORACOES} proporcaoIcone={1.176} alturaIcone={60} />
+
+      {!!mensagem && vagaAberta === null && <Text style={styles.mensagem}>{mensagem}</Text>}
+      {!carregandoPerfil && !salaId && minhaVaga < 0 && (
+        <Text style={styles.mensagem}>
+          {perfil ? 'Seu gênero não combina com essa formação. Volte e escolha outra.' : 'Faça login para jogar.'}
+        </Text>
+      )}
+
+      <GradeNeon larguraMinima={tresColunas ? 290 : 340} espaco={20} maxColunas={tresColunas ? 3 : 2}>
         {formacao.map((genero, i) => {
           const jogador = jogadores[i];
           const convite = convitePorVaga[i];
+          const pendente = convite?.status === 'pending';
           return (
-            <View key={i} style={styles.card}>
-              <Text style={styles.subtitulo}>Participante {i + 1} ({rotuloGenero(genero)})</Text>
-              {jogador ? (
-                <View style={styles.linha}>
-                  {!!jogador.avatar_url && <Image source={{ uri: jogador.avatar_url }} style={styles.avatar} />}
-                  <View>
-                    <Text style={styles.nome}>{jogador.nickname}</Text>
-                    <Text style={styles.detalhe}>{jogador.idade} anos</Text>
-                  </View>
-                </View>
-              ) : convite?.status === 'pending' ? (
-                <View style={styles.vaga}>
-                  <ActivityIndicator color="#e91e63" />
-                  <Text style={styles.detalhe}>Aguardando {convite.nickname} aceitar...</Text>
-                  {souCriador && (
-                    <TouchableOpacity onPress={() => cancelar(convite.user_id)} disabled={ocupado}>
-                      <Text style={styles.link}>Cancelar convite</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ) : (
-                <View style={styles.vaga}>
-                  {convite && <Text style={styles.detalhe}>{convite.nickname} recusou o convite.</Text>}
-                  {possoConvidar ? (
-                    <TouchableOpacity style={styles.btnConvidar} onPress={() => { setMensagem(''); setVagaAberta(i); }} disabled={ocupado}>
-                      <Text style={styles.txtBotao}>+ Adicionar amigo</Text>
-                    </TouchableOpacity>
-                  ) : <Text style={styles.detalhe}>Vaga aberta</Text>}
-                </View>
-              )}
-            </View>
+            <CartaoParticipante
+              key={i}
+              numero={i + 1}
+              genero={genero === 'homem' ? 'homem' : 'mulher'}
+              jogador={jogador ? { ...jogador, genero: jogador.genero ?? genero } : null}
+              carregando={!jogador && (carregandoPerfil || (!!salaId && !dados))}
+              mostrarBotao={possoConvidar}
+              podeAdicionar={possoConvidar && !ocupado}
+              onAdicionar={() => { setMensagem(''); setVagaAberta(i); }}
+              aguardando={!jogador && pendente ? convite!.nickname : null}
+              onCancelar={souCriador && pendente ? () => cancelar(convite!.user_id) : undefined}
+              aviso={!jogador && convite && !pendente ? `${convite.nickname} recusou o convite.` : null}
+              compacto={tresColunas}
+              criador={!!jogador && (dados ? jogador.id === dados.sala.criador_id : jogador.id === perfil?.id)}
+            />
           );
         })}
+      </GradeNeon>
 
-        {souCriador && (
-          <TouchableOpacity style={[styles.botaoComecar, (ocupado || !completa) && { opacity: 0.5 }]} onPress={comecar} disabled={ocupado || !completa}>
-            <Text style={styles.txtComecar}>Começar partida</Text>
-          </TouchableOpacity>
-        )}
-        {!!dados && !souCriador && <Text style={styles.detalhe}>Aguardando o início da partida...</Text>}
-      </View>
+      {mostrarContinuar && (
+        <BotaoPrincipalNeon
+          titulo="Continuar"
+          iconeDireita="▷"
+          onPress={comecar}
+          carregando={ocupado && souCriador && completa}
+          desabilitado={!souCriador || !completa || ocupado}
+          style={styles.continuar}
+        />
+      )}
+      {!!dados && !souCriador && <Text style={styles.aguardando}>Aguardando o início da partida...</Text>}
 
-      <AmigosOnlineModal
+      <ConvidarAmigoModal
         visivel={vagaAberta !== null}
         amigos={disponiveis}
         online={online}
         ocupado={ocupado}
-        erro={mensagem}
+        erro={vagaAberta !== null ? mensagem : ''}
         onConvidar={convidar}
         onFechar={() => setVagaAberta(null)}
       />
-    </ScrollView>
+    </TelaNeon>
   );
 }
 
 const styles = StyleSheet.create({
-  tela: { flex: 1, backgroundColor: '#121212' },
-  container: { padding: 20, alignItems: 'center' },
-  largura: { width: '100%', maxWidth: 600 },
-  titulo: { fontSize: 28, color: '#fff', fontWeight: 'bold', textAlign: 'center', marginBottom: 20 },
-  mensagem: { color: '#ffb300', textAlign: 'center', marginBottom: 15 },
-  card: { backgroundColor: '#1E1E1E', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#333', marginBottom: 15 },
-  subtitulo: { color: '#e91e63', fontSize: 18, fontWeight: 'bold', marginBottom: 12 },
-  linha: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: '#e91e63' },
-  nome: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  detalhe: { color: '#aaa', textAlign: 'center', marginTop: 4 },
-  vaga: { alignItems: 'center', gap: 10, paddingVertical: 8 },
-  link: { color: '#aaa', textDecorationLine: 'underline' },
-  btnConvidar: { backgroundColor: '#e91e63', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20 },
-  txtBotao: { color: '#fff', fontWeight: 'bold' },
-  botaoComecar: { backgroundColor: '#e91e63', padding: 18, borderRadius: 12, alignItems: 'center', marginTop: 5 },
-  txtComecar: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
+  mensagem: { color: '#FFB800', textAlign: 'center', marginBottom: 18, fontSize: 15 },
+  continuar: { alignSelf: 'center', minWidth: 170, marginTop: 40 },
+  aguardando: { color: '#B9A9B1', textAlign: 'center', marginTop: 32, fontSize: 15 },
 });

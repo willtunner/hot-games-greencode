@@ -154,6 +154,10 @@ export default function ParticipantesCasal() {
   const souCriador = !!sala && sala.criador_id === perfil?.id;
   const salaPronta = sala?.dados_jogadores?.length === 2;
 
+  // Quem criou a partida: na sala vem do servidor; antes dela, sou eu (quem está convidando)
+  const ehCriador = (i: number, jogador: Partial<Jogador> | null) =>
+    !!jogador && (sala ? !!jogador.id && jogador.id === sala.criador_id : !salaId && i === meuCard);
+
   const renderCard = (i: number) => {
     const jogador = jogadorDoCard(i);
     const podeConvidar = !salaId && meuCard >= 0 && i === outroCard;
@@ -169,6 +173,7 @@ export default function ParticipantesCasal() {
         onAdicionar={() => { setMensagem(''); setModalAmigos(true); }}
         aguardando={podeConvidar && conviteAtual ? conviteAtual.amigo.nickname || conviteAtual.amigo.nome : null}
         onCancelar={cancelarConvite}
+        criador={ehCriador(i, jogador)}
       />
     );
   };

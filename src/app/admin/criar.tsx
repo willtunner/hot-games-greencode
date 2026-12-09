@@ -6,6 +6,7 @@ import { Formato, Papel, PAPEIS_PADRAO, VAGAS, maiorTag } from '../../services/t
 import { escolherDaGaleria } from '../../services/imagemGaleria';
 import { ItemService, ItemJogo } from '../../services/ItemService';
 import { GradeItens } from '../../components/itens/GradeItens';
+import { ModalImagem } from '../../components/ui/ModalImagem';
 
 // Para onde vai a imagem enviada: card, pose dele ou pose dela
 type Destino = 'card' | 'ele' | 'ela';
@@ -18,6 +19,7 @@ export default function CriarEditarGame() {
   const [titulo, setTitulo] = useState('');
   const [descricao, setDescricao] = useState('');
   const [imagemUrl, setImagemUrl] = useState<string | null>(null);
+  const [imagemAmpliada, setImagemAmpliada] = useState<string | null>(null); // imagem aberta em tamanho grande
   const [itens, setItens] = useState('');
   const [nivel, setNivel] = useState<'leve' | 'moderado' | 'picante'>('leve');
   const [pontos, setPontos] = useState('0');
@@ -183,7 +185,11 @@ export default function CriarEditarGame() {
     <View style={styles.uploadContainer}>
       {url && (
         <View style={styles.previewContainer}>
-          <Image source={{ uri: url }} style={styles.previewImage} />
+          {/* Clique/toque na imagem para ver em tamanho grande */}
+          <TouchableOpacity onPress={() => setImagemAmpliada(url)} activeOpacity={0.8} accessibilityRole="imagebutton" accessibilityLabel="Ver imagem em tamanho grande">
+            <Image source={{ uri: url }} style={styles.previewImage} />
+            <Text style={styles.dicaAmpliar}>Toque para ampliar</Text>
+          </TouchableOpacity>
           <TouchableOpacity onPress={() => setters[destino](null)} style={styles.btnRemoverImagem}>
             <Text style={styles.txtRemoverImagem}>Remover Imagem</Text>
           </TouchableOpacity>
@@ -332,7 +338,7 @@ export default function CriarEditarGame() {
             onPress={() => setSolicitarCamera(v => !v)}
           >
             <Text style={[styles.nivelTxt, solicitarCamera && styles.nivelTxtAtivo]}>
-              {solicitarCamera ? '☑' : '☐'} 📷 Solicitar câmera
+              {solicitarCamera ? '☑' : '☐'} 📷 Ativar Câmera
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -342,7 +348,7 @@ export default function CriarEditarGame() {
             onPress={() => setSolicitarChat(v => !v)}
           >
             <Text style={[styles.nivelTxt, solicitarChat && styles.nivelTxtAtivo]}>
-              {solicitarChat ? '☑' : '☐'} 💬 Solicitar chat
+              {solicitarChat ? '☑' : '☐'} 💬 Ativar Chat
             </Text>
           </TouchableOpacity>
         </View>
@@ -461,6 +467,8 @@ export default function CriarEditarGame() {
           <Text style={styles.textoCancelar}>Cancelar e Limpar Tudo</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <ModalImagem uri={imagemAmpliada} onFechar={() => setImagemAmpliada(null)} />
     </View>
   );
 }
@@ -476,7 +484,7 @@ const styles = StyleSheet.create({
     paddingBottom: 10 
   },
   btnVoltar: { padding: 10 },
-  txtBtnVoltar: { color: '#e91e63', fontSize: 16, fontWeight: 'bold' },
+  txtBtnVoltar: { color: '#e91e63', fontSize: 15, fontWeight: 'bold' },
   titulo: { fontSize: 24, color: '#fff', fontWeight: 'bold' },
   spacer: { width: 60 },
   container: { flexGrow: 1, padding: 20, paddingTop: 10 },
@@ -508,6 +516,7 @@ const styles = StyleSheet.create({
   previewImage: { width: 150, height: 150, borderRadius: 8, resizeMode: 'cover' },
   btnRemoverImagem: { marginTop: 5 },
   txtRemoverImagem: { color: '#e91e63', fontSize: 12 },
+  dicaAmpliar: { color: '#888', fontSize: 11, textAlign: 'center', marginTop: 4 },
   btnUpload: { 
     backgroundColor: '#1E1E1E', 
     padding: 12, 
@@ -517,7 +526,7 @@ const styles = StyleSheet.create({
     width: '100%', 
     alignItems: 'center' 
   },
-  txtBtnUpload: { color: '#e91e63', fontWeight: 'bold' },
+  txtBtnUpload: { color: '#e91e63', fontWeight: 'bold', fontSize: 13 },
   txtUploading: { color: '#e91e63', marginTop: 5 },
   niveis: { flexDirection: 'row', gap: 10, marginBottom: 15 },
   nivelBtn: { 
@@ -530,7 +539,7 @@ const styles = StyleSheet.create({
     borderColor: '#333' 
   },
   nivelAtivo: { backgroundColor: '#e91e63', borderColor: '#e91e63' },
-  nivelTxt: { color: '#aaa', fontWeight: 'bold' },
+  nivelTxt: { color: '#aaa', fontWeight: 'bold', fontSize: 12.5 },
   nivelTxtAtivo: { color: '#fff' },
   tag: { color: '#fff', fontWeight: 'bold', width: 40, alignSelf: 'center' },
   dica: { color: '#888', fontSize: 12, marginBottom: 12 },
@@ -553,7 +562,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', 
     marginTop: 20 
   },
-  textoSalvar: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
+  textoSalvar: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
   botaoCancelar: { padding: 18, alignItems: 'center', marginTop: 10, marginBottom: 40 },
-  textoCancelar: { color: '#aaa', fontSize: 16, textDecorationLine: 'underline' },
+  textoCancelar: { color: '#aaa', fontSize: 14, textDecorationLine: 'underline' },
 });

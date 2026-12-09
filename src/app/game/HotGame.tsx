@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Modal, Image, Animated } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Modal, Image, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ParticipanteService } from '../../services/ParticipanteService';
 import { AuthService } from '../../services/AuthService';
@@ -9,6 +9,7 @@ import { EstadoJogo, JogoService } from '../../services/JogoService';
 import { CartaDesafio } from '@/components/games/CartaDesafio';
 import { HeaderJogador } from '@/components/games/HeaderJogador';
 import { CardParceiro } from '@/components/games/CardParceiro';
+import { TelaNeon, BotaoPrincipalNeon, CURSOR_WEB, ROSA_NEON, SOMBRA_TITULO } from '@/components/neon';
 import { preencherTags } from '../../services/tags';
 import { CameraDesafio } from '@/components/games/CameraDesafio';
 import { ChatDesafio } from '@/components/games/ChatDesafio';
@@ -18,6 +19,8 @@ export default function HotGame() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [salaId, setSalaId] = useState<string | null>(null);
+  // Dono da partida (quem criou a sala): aparece em cima, em amarelo
+  const [donoId, setDonoId] = useState<string | null>(null);
   const [meuId, setMeuId] = useState<string | null>(null);
   const [jogadores, setJogadores] = useState<Jogador[]>([]);
   const [meuPerfil, setMeuPerfil] = useState<Perfil | null>(null);
@@ -48,6 +51,7 @@ export default function HotGame() {
         const user = await AuthService.obterUsuarioAtual();
         setJogadores(await ParticipanteService.obterTodos());
         setSalaId(info.salaId);
+        setDonoId(info.ownerId);
         setMeuId(user?.id ?? null);
         if (user) setMeuPerfil(await ProfileService.obterPerfilCompleto(user.id));
       } catch (error: any) {
@@ -83,6 +87,7 @@ export default function HotGame() {
     try {
       const sala = await JogoService.sala(salaId);
       setJogadores(sala.dados_jogadores);
+      if (sala.criador_id) setDonoId(sala.criador_id);
       if (sala.vencedor === null) {
         viuDado.current = true; // ainda na fase do dado
         return;
@@ -239,16 +244,32 @@ export default function HotGame() {
     responder(true);
   };
 
-  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#e91e63" /></View>;
+  // Engrenagem no topo (ao lado do Voltar): abre as configurações
+  const engrenagem = (
+    <Pressable
+      onPress={() => router.push('/configuracoes')}
+      style={({ hovered, pressed }: any) => [styles.engrenagem, (hovered || pressed) && styles.engrenagemRealce, CURSOR_WEB]}
+      accessibilityRole="button"
+      accessibilityLabel="Configurações"
+    >
+      <Text style={styles.engrenagemTxt}>{'\u2699\uFE0E'}</Text>
+    </Pressable>
+  );
+
+  if (loading) {
+    return (
+      <TelaNeon divisor acaoTopo={engrenagem} larguraMaxima={640}>
+        <ActivityIndicator size="large" color={ROSA_NEON} />
+      </TelaNeon>
+    );
+  }
 
   if (!salaId) {
     return (
-      <View style={styles.center}>
+      <TelaNeon divisor acaoTopo={engrenagem} larguraMaxima={640}>
         <Text style={styles.subtitulo}>Nenhuma partida em andamento.</Text>
-        <TouchableOpacity style={styles.btnPrimario} onPress={() => router.replace('/')}>
-          <Text style={styles.txtBtn}>Voltar ao início</Text>
-        </TouchableOpacity>
-      </View>
+        <BotaoPrincipalNeon titulo="Voltar ao início" raio={12} onPress={() => router.replace('/')} style={{ alignSelf: 'center' }} />
+      </TelaNeon>
     );
   }
 
@@ -261,7 +282,7 @@ export default function HotGame() {
 
   const aviso = (titulo: string, texto?: string, carregando = false) => (
     <View style={styles.aviso}>
-      {carregando && <ActivityIndicator color="#e91e63" style={{ marginBottom: 14 }} />}
+      {carregando && <ActivityIndicator color={ROSA_NEON} style={{ marginBottom: 14 }} />}
       <Text style={styles.titulo}>{titulo}</Text>
       {!!texto && <Text style={styles.subtitulo}>{texto}</Text>}
     </View>
@@ -273,9 +294,11 @@ export default function HotGame() {
     const lista = (ids: string[]) => ids.map(id => (id === meuId ? 'Você' : nomeDe(id))).join(', ');
     const quem = u.aceitou ? lista(u.pontuaram?.length ? u.pontuaram : [u.jogador]) : lista([u.jogador]);
     return (
-      <Text style={styles.resultado}>
-        {u.aceitou ? `${quem}: +${u.pontos} pts em ` : `${quem} recusou `}“{preencherTags(u.titulo, jogadores, u.papeis)}”
-      </Text>
+      <View style={styles.pilulaResultado}>
+        <Text style={styles.resultado}>
+          {u.aceitou ? `${quem}: +${u.pontos} pts em ` : `${quem} recusou `}“{preencherTags(u.titulo, jogadores, u.papeis)}”
+        </Text>
+      </View>
     );
   };
 
@@ -283,9 +306,15 @@ export default function HotGame() {
     <View style={styles.aviso}>
       <Text style={styles.titulo}>Jogue o dado para começar</Text>
       <Text style={styles.subtitulo}>Quem tirar o maior número começa. Em caso de empate, todos jogam de novo.</Text>
-      <TouchableOpacity style={[styles.dado, !!eu?.dado && { opacity: 0.5 }]} onPress={jogarDado} disabled={ocupado || !!eu?.dado}>
+      <Pressable
+        style={({ hovered, pressed }: any) => [styles.dado, (hovered || pressed) && styles.dadoRealce, !!eu?.dado && { opacity: 0.5 }, CURSOR_WEB]}
+        onPress={jogarDado}
+        disabled={ocupado || !!eu?.dado}
+        accessibilityRole="button"
+        accessibilityLabel="Jogar o dado"
+      >
         <Text style={styles.dadoTexto}>🎲</Text>
-      </TouchableOpacity>
+      </Pressable>
       {jogadores.map(j => {
         const texto = `${j.nickname}: ${j.dado ? `🎲 ${j.dado}` : 'ainda não jogou'}`;
         if (!destaqueDado.includes(j.id!)) return <Text key={j.id} style={styles.placar}>{texto}</Text>;
@@ -318,9 +347,7 @@ export default function HotGame() {
         <Text style={styles.subtitulo}>
           “{preencherTags(m.titulo, jogadores, m.papeis)}” · {m.pontos} pontos
         </Text>
-        <TouchableOpacity style={[styles.btnPrimario, { alignSelf: 'stretch' }]} onPress={() => setFotoAberta(m)}>
-          <Text style={styles.txtBtn}>{ehTexto ? 'Ler mensagem' : 'Ver desafio'}</Text>
-        </TouchableOpacity>
+        <BotaoPrincipalNeon titulo={ehTexto ? 'Ler mensagem' : 'Ver desafio'} raio={12} onPress={() => setFotoAberta(m)} style={{ alignSelf: 'stretch' }} />
         {fotosNovas.length > 1 && <Text style={styles.placar}>+{fotosNovas.length - 1} depois desta</Text>}
       </View>
     );
@@ -341,9 +368,7 @@ export default function HotGame() {
           <View style={styles.cartas}>
             {jogo.opcoes.map(carta => (
               <CartaDesafio key={carta.id} carta={carta} jogadores={jogadores}>
-                <TouchableOpacity style={[styles.btnPrimario, ocupado && { opacity: 0.5 }]} onPress={() => escolher(carta.id!)} disabled={ocupado}>
-                  <Text style={styles.txtBtn}>Escolher</Text>
-                </TouchableOpacity>
+                <BotaoPrincipalNeon titulo="Escolher" raio={12} onPress={() => escolher(carta.id!)} desabilitado={ocupado} style={styles.botaoCarta} />
               </CartaDesafio>
             ))}
           </View>
@@ -374,26 +399,23 @@ export default function HotGame() {
     return (
       <>
         <Text style={styles.titulo}>{minhaVez ? 'Desafio enviado' : `${nomeVez} escolheu um desafio`}</Text>
-        <Text style={styles.subtitulo}>
-          {devoResponder ? textoTopa : `Aguardando ${faltam} responder...`}
-        </Text>
+        <View style={styles.aguardandoLinha}>
+          {!devoResponder && <ActivityIndicator size="small" color={ROSA_NEON} />}
+          <Text style={[styles.subtitulo, styles.semMargem]}>
+            {devoResponder ? textoTopa : `Aguardando ${faltam} responder...`}
+          </Text>
+        </View>
         <View style={styles.cartas}>
           <CartaDesafio carta={jogo.escolhida} jogadores={jogadores}>
             {devoResponder && (
               <View style={styles.respostas}>
-                <TouchableOpacity style={[styles.btnSecundario, ocupado && { opacity: 0.5 }]} onPress={() => responder(false)} disabled={ocupado}>
-                  <Text style={styles.txtSecundario}>Rejeitar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[styles.btnPrimario, styles.flex, ocupado && { opacity: 0.5 }]} onPress={aceitarDesafio} disabled={ocupado}>
-                  <Text style={styles.txtBtn}>{iconesAceitar}Aceitar</Text>
-                </TouchableOpacity>
+                <BotaoPrincipalNeon titulo="Rejeitar" variante="contorno" raio={12} onPress={() => responder(false)} desabilitado={ocupado} style={styles.flex} />
+                <BotaoPrincipalNeon titulo={`${iconesAceitar}Aceitar`} raio={12} onPress={aceitarDesafio} desabilitado={ocupado} style={styles.flex} />
               </View>
             )}
             {possoSairFora && (
               <View style={styles.respostas}>
-                <TouchableOpacity style={[styles.btnSecundario, ocupado && { opacity: 0.5 }]} onPress={() => responder(false)} disabled={ocupado}>
-                  <Text style={styles.txtSecundario}>Não quero participar</Text>
-                </TouchableOpacity>
+                <BotaoPrincipalNeon titulo="Não quero participar" variante="contorno" raio={12} onPress={() => responder(false)} desabilitado={ocupado} style={styles.flex} />
               </View>
             )}
           </CartaDesafio>
@@ -414,29 +436,34 @@ export default function HotGame() {
   const primeiraRodada = jogo && !jogo.ultima;
   const quemComecou = minhaVez ? 'Você começou!' : `${nomeVez} começou!`;
 
+  // Dono da partida em cima (amarelo); os demais, inclusive eu se não for o dono, embaixo
+  const dono = jogadores.find(j => j.id === donoId) ?? eu ?? jogadores[0];
+  const perfilDe = (id?: string) => (id && id === meuId ? meuPerfil : id ? perfis[id] : null) ?? null;
+  const perfilDono = perfilDe(dono?.id);
+  const demais = jogadores.filter(j => j.id !== dono?.id).map(j => ({
+    id: j.id ?? j.nickname,
+    nome: perfilDe(j.id)?.nome || j.nickname,
+    genero: j.genero,
+    orientacao: j.orientacao,
+    avatarUrl: perfilDe(j.id)?.avatar_url || j.avatar_url,
+    pontos: jogo?.pontos[j.id ?? ''] ?? 0,
+    souEu: j.id === meuId,
+  }));
+
   return (
-    <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo}>
-      <View style={styles.largura}>
+    <TelaNeon divisor acaoTopo={engrenagem} larguraMaxima={640} centralizar={false}>
+      <View>
         <HeaderJogador
-          nome={meuPerfil?.nome || eu?.nickname}
-          idade={meuPerfil?.idade ?? eu?.idade}
-          genero={meuPerfil?.genero ?? eu?.genero}
-          avatarUrl={meuPerfil?.avatar_url || eu?.avatar_url}
-          pontos={jogo?.pontos[meuId ?? ''] ?? 0}
+          nome={perfilDono?.nome || dono?.nickname}
+          idade={perfilDono?.idade ?? dono?.idade}
+          genero={perfilDono?.genero ?? dono?.genero}
+          avatarUrl={perfilDono?.avatar_url || dono?.avatar_url}
+          pontos={jogo?.pontos[dono?.id ?? ''] ?? 0}
         />
-        {outros.map(p => (
-          <CardParceiro
-            key={p.id}
-            nome={perfis[p.id!]?.nome || p.nickname}
-            genero={p.genero}
-            orientacao={p.orientacao}
-            avatarUrl={perfis[p.id!]?.avatar_url || p.avatar_url}
-            pontos={jogo?.pontos[p.id ?? ''] ?? 0}
-          />
-        ))}
+        <CardParceiro parceiros={demais} />
 
         <View style={styles.area}>
-          {primeiraRodada && <Text style={styles.resultado}>{quemComecou}</Text>}
+          {primeiraRodada && <View style={styles.pilulaResultado}><Text style={styles.resultado}>{quemComecou}</Text></View>}
           {renderResultado()}
           {!!erro && <Text style={styles.erro}>{erro}</Text>}
           {renderJogo()}
@@ -481,29 +508,38 @@ export default function HotGame() {
               <Text style={styles.fotoPontos}>+{fotoAberta.pontos} pontos</Text>
             </>
           )}
-          <TouchableOpacity style={[styles.btnPrimario, styles.fotoFechar]} onPress={fecharFoto}>
-            <Text style={styles.txtBtn}>Fechar</Text>
-          </TouchableOpacity>
+          <BotaoPrincipalNeon titulo="Fechar" raio={12} onPress={fecharFoto} style={styles.fotoFechar} />
         </View>
       </Modal>
-    </ScrollView>
+    </TelaNeon>
   );
 }
 
 const styles = StyleSheet.create({
-  tela: { flex: 1, backgroundColor: '#121212' },
-  conteudo: { padding: 16, paddingTop: 48, alignItems: 'center' },
-  largura: { width: '100%', maxWidth: 640 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#121212', padding: 20 },
-  area: { marginTop: 28 },
-  titulo: { fontSize: 24, color: '#fff', fontWeight: 'bold', textAlign: 'center' },
-  subtitulo: { fontSize: 15, color: '#9a9a9a', textAlign: 'center', marginTop: 6, marginBottom: 20 },
-  resultado: { color: '#e91e63', fontSize: 15, fontWeight: 'bold', textAlign: 'center', marginBottom: 18 },
-  erro: { color: '#ffb300', textAlign: 'center', marginBottom: 15 },
+  area: { marginTop: 26 },
+  titulo: {
+    fontSize: 28, color: '#fff', fontWeight: 'bold', textAlign: 'center',
+    textShadowColor: SOMBRA_TITULO, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
+  },
+  subtitulo: { fontSize: 16, color: '#B9A9B1', textAlign: 'center', marginTop: 8, marginBottom: 22 },
+  semMargem: { marginTop: 0, marginBottom: 0, flexShrink: 1 },
+  aguardandoLinha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 10, marginBottom: 24 },
+  // Resultado da última rodada: pílula rosa com brilho
+  pilulaResultado: {
+    alignSelf: 'center', marginBottom: 20, paddingHorizontal: 16, paddingVertical: 7, borderRadius: 20,
+    borderWidth: 1.5, borderColor: ROSA_NEON, backgroundColor: 'rgba(255, 0, 85, 0.08)',
+    boxShadow: '0 0 14px rgba(255, 46, 121, 0.45)',
+  },
+  resultado: { color: ROSA_NEON, fontSize: 15.5, fontWeight: 'bold', textAlign: 'center' },
+  erro: { color: '#FFB800', textAlign: 'center', marginBottom: 15 },
   aviso: { alignItems: 'center', paddingVertical: 24 },
-  dado: { backgroundColor: '#e91e63', width: 120, height: 120, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  dado: {
+    backgroundColor: '#E11D48', width: 120, height: 120, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 12,
+    borderWidth: 1.5, borderColor: 'rgba(255, 170, 200, 0.6)', boxShadow: '0 0 24px 3px rgba(255, 0, 85, 0.5)',
+  },
+  dadoRealce: { boxShadow: '0 0 32px 6px rgba(255, 0, 85, 0.65)' },
   dadoTexto: { fontSize: 64 },
-  placar: { color: '#ccc', fontSize: 15, marginTop: 4 },
+  placar: { color: '#D9CDD3', fontSize: 15, marginTop: 4 },
   destaqueDado: { marginTop: 8, paddingHorizontal: 18, paddingVertical: 6, borderRadius: 20 },
   glowDado: {
     ...StyleSheet.absoluteFillObject, borderRadius: 20, borderWidth: 2, borderColor: '#ffd600',
@@ -511,12 +547,15 @@ const styles = StyleSheet.create({
   },
   placarDestaque: { color: '#ffd600', fontWeight: 'bold', fontSize: 17, marginTop: 0 },
   cartas: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
-  respostas: { flexDirection: 'row', gap: 10 },
+  botaoCarta: { marginTop: 16 },
+  respostas: { flexDirection: 'row', gap: 10, marginTop: 16 },
   flex: { flex: 1 },
-  btnPrimario: { backgroundColor: '#e91e63', paddingVertical: 13, paddingHorizontal: 20, borderRadius: 12, alignItems: 'center', marginTop: 16 },
-  btnSecundario: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 16, borderWidth: 1, borderColor: '#555' },
-  txtBtn: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  txtSecundario: { color: '#ccc', fontSize: 16, fontWeight: 'bold' },
+  engrenagem: {
+    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(28, 22, 26, 0.85)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  engrenagemRealce: { borderColor: ROSA_NEON, boxShadow: '0 0 12px rgba(255, 46, 121, 0.5)' },
+  engrenagemTxt: { color: '#fff', fontSize: 24, marginTop: -2 },
   fotoFundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', justifyContent: 'center', alignItems: 'center', padding: 16 },
   fotoTitulo: { color: '#fff', fontSize: 17, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 },
   fotoGrande: { width: '100%', height: '70%' },
@@ -524,6 +563,6 @@ const styles = StyleSheet.create({
   mensagemConteudo: { flexGrow: 1, justifyContent: 'center' },
   balao: { backgroundColor: '#7c4dff', borderRadius: 16, borderBottomLeftRadius: 4, padding: 18 },
   textoBalao: { color: '#fff', fontSize: 18, lineHeight: 26 },
-  fotoPontos: { color: '#e91e63', fontSize: 16, fontWeight: 'bold', marginTop: 10 },
-  fotoFechar: { alignSelf: 'stretch', maxWidth: 480, width: '100%' },
-});
+  fotoPontos: { color: ROSA_NEON, fontSize: 16, fontWeight: 'bold', marginTop: 10 },
+  fotoFechar: { alignSelf: 'stretch', maxWidth: 480, width: '100%', marginTop: 16 },
+});

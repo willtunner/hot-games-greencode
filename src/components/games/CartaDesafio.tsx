@@ -36,7 +36,7 @@ export function CartaDesafio({ carta, jogadores, children }: { carta: HotGame; j
             <View style={styles.usadosLista}>
               {usados.map(item => (
                 <View key={item.id} style={styles.usado} accessibilityLabel={item.nome}>
-                  <ItemIcone item={item} tamanho={26} cor="#ff80ab" />
+                  <ItemIcone item={item} tamanho={26} cor="#FF8FB5" />
                   <Text style={styles.usadoNome} numberOfLines={2}>{item.nome}</Text>
                 </View>
               ))}
@@ -50,26 +50,33 @@ export function CartaDesafio({ carta, jogadores, children }: { carta: HotGame; j
   );
 }
 
+// Visual neon: vidro escuro com borda rosa suave
 const styles = StyleSheet.create({
-  carta: { flexGrow: 1, flexBasis: 250, backgroundColor: '#1E1E1E', borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: '#333' },
+  carta: {
+    flexGrow: 1, flexBasis: 250, backgroundColor: 'rgba(28, 18, 24, 0.85)', borderRadius: 18, overflow: 'hidden',
+    borderWidth: 1.5, borderColor: 'rgba(255, 46, 121, 0.55)', boxShadow: '0 0 18px rgba(255, 46, 121, 0.2)',
+  },
   imagem: { width: '100%', height: 140 },
-  corpo: { flex: 1, padding: 16 },
-  etiquetas: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  corpo: { flex: 1, padding: 18 },
+  etiquetas: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   esquerda: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, flexWrap: 'wrap' },
   pedeFoto: {
-    color: '#fff', backgroundColor: '#e91e63', fontSize: 11, fontWeight: 'bold',
+    color: '#fff', backgroundColor: 'rgba(255, 0, 85, 0.85)', fontSize: 11, fontWeight: 'bold',
     paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, overflow: 'hidden',
   },
-  pedeChat: { backgroundColor: '#7c4dff' },
-  nivel: { color: '#777', fontSize: 11, fontWeight: 'bold', letterSpacing: 1.5 },
-  pontos: { color: '#e91e63', fontSize: 14, fontWeight: 'bold' },
-  titulo: { color: '#fff', fontSize: 19, fontWeight: 'bold', marginBottom: 6 },
-  descricao: { color: '#b5b5b5', fontSize: 14, lineHeight: 20, flexGrow: 1 },
-  ganham: { color: '#e91e63', fontSize: 13, fontWeight: 'bold', marginTop: 10 },
-  itens: { color: '#888', fontSize: 12, marginTop: 10 },
-  usados: { marginTop: 12, backgroundColor: '#161616', borderRadius: 12, borderWidth: 1, borderColor: '#2c2c2c', padding: 10 },
-  usadosTitulo: { color: '#888', fontSize: 11, fontWeight: 'bold', letterSpacing: 1.2, marginBottom: 8 },
+  pedeChat: { backgroundColor: 'rgba(124, 77, 255, 0.9)' },
+  nivel: { color: '#9A8A92', fontSize: 13, fontWeight: 'bold', letterSpacing: 2 },
+  pontos: { color: '#FF2E79', fontSize: 17, fontWeight: 'bold' },
+  titulo: { color: '#fff', fontSize: 22, fontWeight: 'bold', marginBottom: 8 },
+  descricao: { color: '#C8B8C0', fontSize: 16, lineHeight: 23, flexGrow: 1 },
+  ganham: { color: '#FF2E79', fontSize: 14, fontWeight: 'bold', marginTop: 12 },
+  itens: { color: '#9A8A92', fontSize: 12, marginTop: 10 },
+  usados: {
+    marginTop: 14, backgroundColor: 'rgba(255, 255, 255, 0.03)', borderRadius: 12,
+    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.10)', padding: 10,
+  },
+  usadosTitulo: { color: '#9A8A92', fontSize: 11, fontWeight: 'bold', letterSpacing: 1.2, marginBottom: 8 },
   usadosLista: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   usado: { width: 64, alignItems: 'center', gap: 4 },
-  usadoNome: { color: '#ccc', fontSize: 10, textAlign: 'center', lineHeight: 12 },
-});
+  usadoNome: { color: '#D9CDD3', fontSize: 10, textAlign: 'center', lineHeight: 12 },
+});

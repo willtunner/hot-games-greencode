@@ -10,21 +10,28 @@ const ICONE_VAGA = {
 
 interface Props {
   /** Gênero da vaga: define o ícone e o texto ("um amigo" / "uma amiga") */
-  genero: 'homem' | 'mulher';
+  genero: 'homem' | 'mulher' | 'livre';
   onAdicionar: () => void;
   /** Nome de quem foi convidado e ainda não respondeu */
   aguardando?: string | null;
+  /** Sem ele, o botão "Cancelar convite" não aparece */
   onCancelar?: () => void;
   desabilitado?: boolean;
+  /** false: mostra só "Vaga aberta", sem o botão de adicionar (quem não pode convidar) */
+  mostrarBotao?: boolean;
+  /** Aviso curto acima do texto (ex.: "Fulana recusou o convite.") */
+  aviso?: string | null;
+  /** Círculo e textos um pouco menores (cartões estreitos) */
+  compacto?: boolean;
 }
 
 /** Conteúdo do cartão de participante vazio: círculo pontilhado com o ícone e o botão de adicionar. */
-export function VagaParticipante({ genero, onAdicionar, aguardando, onCancelar, desabilitado }: Props) {
+export function VagaParticipante({ genero, onAdicionar, aguardando, onCancelar, desabilitado, mostrarBotao = true, aviso, compacto }: Props) {
   const ela = genero === 'mulher';
 
   return (
     <View style={styles.caixa}>
-      <View style={styles.area} pointerEvents="none">
+      <View style={[styles.area, compacto && { transform: [{ scale: 0.85 }], marginVertical: -10 }]} pointerEvents="none">
         {/* Enfeites em volta do círculo */}
         <Text style={[styles.mais, { top: 2, right: 18 }]}>+</Text>
         <Text style={[styles.mais, { bottom: 18, left: 16 }]}>+</Text>
@@ -33,7 +40,7 @@ export function VagaParticipante({ genero, onAdicionar, aguardando, onCancelar, 
 
         <View style={styles.tracejado}>
           <View style={styles.miolo}>
-            <Image source={ICONE_VAGA[genero]} style={styles.icone} resizeMode="contain" />
+            <Image source={ICONE_VAGA[genero === 'mulher' ? 'mulher' : 'homem']} style={styles.icone} resizeMode="contain" />
           </View>
         </View>
       </View>
@@ -45,19 +52,25 @@ export function VagaParticipante({ genero, onAdicionar, aguardando, onCancelar, 
             <ActivityIndicator size="small" color={ROSA_NEON} />
             <Text style={styles.texto}>Aguardando {aguardando} aceitar...</Text>
           </View>
-          <BotaoPrincipalNeon titulo="Cancelar convite" variante="contorno" tamanho="sm" onPress={() => onCancelar?.()} />
+          {onCancelar && (
+            <BotaoPrincipalNeon titulo="Cancelar convite" variante="contorno" tamanho="sm" desabilitado={desabilitado} onPress={onCancelar} />
+          )}
         </>
       ) : (
         <>
-          <Text style={styles.titulo}>Vaga disponível</Text>
-          <Text style={[styles.texto, styles.textoEspaco]}>{ela ? 'Convide uma amiga para jogar' : 'Convide um amigo para jogar'}</Text>
-          <BotaoPrincipalNeon
+          {!!aviso && <Text style={styles.aviso}>{aviso}</Text>}
+          <Text style={[styles.titulo, compacto && { fontSize: 19 }]}>{mostrarBotao ? 'Vaga disponível' : 'Vaga aberta'}</Text>
+          <Text style={[styles.texto, styles.textoEspaco]}>
+            {!mostrarBotao ? 'Aguardando o convite de quem criou a sala' : ela ? 'Convide uma amiga para jogar' : 'Convide um amigo para jogar'}
+          </Text>
+          {mostrarBotao && <BotaoPrincipalNeon
             titulo={ela ? 'Adicionar amiga' : 'Adicionar amigo'}
             iconeEsquerda="+"
             anel
+            tamanho={compacto ? 'sm' : 'md'}
             desabilitado={desabilitado}
             onPress={onAdicionar}
-          />
+          />}
         </>
       )}
     </View>
@@ -84,6 +97,7 @@ const styles = StyleSheet.create({
     color: '#FF8FB5', fontSize: 21, fontWeight: 'bold', textAlign: 'center',
     textShadowColor: 'rgba(255, 46, 121, 0.45)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 10,
   },
+  aviso: { color: '#FFB800', fontSize: 14, textAlign: 'center', marginBottom: 8 },
   texto: { color: '#B9A9B1', fontSize: 15, textAlign: 'center' },
   textoEspaco: { marginTop: 6, marginBottom: 18 },
   esperaLinha: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, marginBottom: 18 },

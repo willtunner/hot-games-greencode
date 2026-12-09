@@ -3,29 +3,32 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Alert,
   Modal,
   Image,
   ScrollView,
   Platform,
   RefreshControl,
-  TextInput,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { GameService, HotGame } from '../../services/GameService';
 import { useItensJogo } from '../../hooks/useItensJogo';
 import { ItemIcone } from '../../components/itens/ItemIcone';
+import {
+  TelaNeon, GradeNeon, BotaoPrincipalNeon, BuscaNeon, ChipsNeon, CURSOR_WEB, ROSA_NEON,
+} from '../../components/neon';
 
-const TAMANHOS = [10, 30, 50, 100];
+const TAMANHOS = [10, 30, 50, 100] as const;
 const MIN_BUSCA = 3;
 
 export default function AdminDashboard() {
   const [games, setGames] = useState<HotGame[]>([]);
   const [total, setTotal] = useState(0);
   const [pagina, setPagina] = useState(1);
-  const [porPagina, setPorPagina] = useState(10);
+  const [porPagina, setPorPagina] = useState<(typeof TAMANHOS)[number]>(30); // começa mostrando 30
   const [busca, setBusca] = useState(''); // o que está digitado
   const [buscaAplicada, setBuscaAplicada] = useState(''); // o que foi mandado ao banco
   const [selectedGame, setSelectedGame] = useState<HotGame | null>(null);
@@ -83,7 +86,7 @@ export default function AdminDashboard() {
     if (!carregando && pagina > totalPaginas) setPagina(totalPaginas);
   }, [carregando, pagina, totalPaginas]);
 
-  const mudarTamanho = (tamanho: number) => {
+  const mudarTamanho = (tamanho: (typeof TAMANHOS)[number]) => {
     if (tamanho === porPagina) return;
     setPagina(1);
     setPorPagina(tamanho);
@@ -161,148 +164,168 @@ export default function AdminDashboard() {
       .filter(i => game.itens_ids?.includes(i.id))
       .sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'brinquedo' ? -1 : 1));
 
-  const renderCard = (item: HotGame) => (
-    <TouchableOpacity
-      key={item.id}
-      style={styles.card}
-      onPress={() => handleCardPress(item)}
-      activeOpacity={0.7}
-    >
-      <View style={styles.cardHeader}>
-        <View style={styles.tituloLinha}>
-          <Text style={styles.cardTitulo}>{item.titulo}</Text>
-          {/* Ícones: foto, mensagem e os brinquedos/lugares que o jogo usa */}
-          {(item.solicitar_camera || item.solicitar_chat || itensDoJogo(item).length > 0) && (
-            <View style={styles.icones}>
-              {item.solicitar_camera && (
-                <View style={[styles.icone, styles.iconeCamera]} accessibilityLabel="Pede foto">
-                  <Text style={styles.iconeTxt}>📷</Text>
-                </View>
-              )}
-              {item.solicitar_chat && (
-                <View style={[styles.icone, styles.iconeChat]} accessibilityLabel="Pede mensagem">
-                  <Text style={styles.iconeTxt}>💬</Text>
-                </View>
-              )}
-              {itensDoJogo(item).map(it => (
-                <View key={it.id} style={[styles.icone, styles.iconeItem]} accessibilityLabel={it.nome}>
-                  <ItemIcone item={it} tamanho={18} cor="#ff80ab" />
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-        {item.imagem && (
-          <Image source={{ uri: item.imagem }} style={styles.cardThumb} />
-        )}
-      </View>
-      <Text style={styles.cardDesc} numberOfLines={2}>{item.descricao}</Text>
-      <Text style={styles.cardNivel}>
-        Nível: {item.nivel} | {item.pontos} pts | Indicado: {item.indicado || 'ambos'} | {item.formato || 'casal'}
-      </Text>
+  const { width } = useWindowDimensions();
+  const larga = width >= 700;
 
-      <View style={styles.acoes}>
-        <TouchableOpacity
-          style={styles.btnEditar}
-          onPress={() => router.push({ pathname: '/admin/criar', params: { id: item.id } })}
-        >
-          <Text style={styles.txtAcao}>Editar</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.btnExcluir} onPress={() => handleDeletar(item.id!)}>
-          <Text style={styles.txtAcao}>Excluir</Text>
-        </TouchableOpacity>
-      </View>
-    </TouchableOpacity>
-  );
+  const renderCard = (item: HotGame) => {
+    const itens = itensDoJogo(item);
+    const temIcones = item.solicitar_camera || item.solicitar_chat || itens.length > 0;
+    return (
+      <Pressable
+        key={item.id}
+        onPress={() => handleCardPress(item)}
+        style={({ hovered }: any) => [styles.card, hovered && styles.cardRealce, CURSOR_WEB]}
+      >
+        <View style={styles.cardTopo}>
+          <View style={styles.cardTextos}>
+            <Text style={styles.cardTitulo}>{item.titulo}</Text>
+            {/* Ícones: foto, mensagem e os brinquedos/lugares que o jogo usa */}
+            {temIcones && (
+              <View style={styles.icones}>
+                {item.solicitar_camera && (
+                  <View style={styles.icone} accessibilityLabel="Pede foto">
+                    <Text style={styles.iconeTxt}>📸</Text>
+                  </View>
+                )}
+                {item.solicitar_chat && (
+                  <View style={styles.icone} accessibilityLabel="Pede mensagem">
+                    <Text style={styles.iconeTxt}>💬</Text>
+                  </View>
+                )}
+                {itens.map(it => (
+                  <View key={it.id} style={styles.icone} accessibilityLabel={it.nome}>
+                    <ItemIcone item={it} tamanho={18} cor="#FF8FB5" />
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+          {item.imagem && <Image source={{ uri: item.imagem }} style={styles.cardThumb} />}
+        </View>
+
+        <Text style={styles.cardDesc} numberOfLines={2}>{item.descricao}</Text>
+        <Text style={styles.cardMeta}>
+          Nível: {item.nivel}<Text style={styles.separador}> | </Text>
+          {item.pontos} pts<Text style={styles.separador}> | </Text>
+          Indicado: {item.indicado || 'ambos'}<Text style={styles.separador}> | </Text>
+          {item.formato || 'casal'}
+        </Text>
+
+        <View style={styles.acoes}>
+          <BotaoPrincipalNeon
+            titulo="Editar"
+            variante="contorno"
+            tamanho="xs"
+            raio={10}
+            onPress={() => router.push({ pathname: '/admin/criar', params: { id: item.id } })}
+          />
+          <BotaoPrincipalNeon titulo="Excluir" variante="perigo" tamanho="xs" raio={10} onPress={() => handleDeletar(item.id!)} />
+        </View>
+      </Pressable>
+    );
+  };
 
   const renderPaginacao = () => (
     <View style={styles.paginacao}>
-      <TouchableOpacity
-        style={[styles.btnPagina, (pagina <= 1 || carregando) && styles.desativado]}
+      <BotaoPrincipalNeon
+        titulo="‹ Anterior"
+        variante="contorno"
+        tamanho="sm"
+        raio={12}
+        desabilitado={pagina <= 1 || carregando}
         onPress={() => setPagina(p => Math.max(1, p - 1))}
-        disabled={pagina <= 1 || carregando}
-      >
-        <Text style={styles.txtPagina}>‹ Anterior</Text>
-      </TouchableOpacity>
+      />
       <Text style={styles.infoPagina}>Página {Math.min(pagina, totalPaginas)} de {totalPaginas}</Text>
-      <TouchableOpacity
-        style={[styles.btnPagina, (pagina >= totalPaginas || carregando) && styles.desativado]}
+      <BotaoPrincipalNeon
+        titulo="Próxima ›"
+        variante="contorno"
+        tamanho="sm"
+        raio={12}
+        desabilitado={pagina >= totalPaginas || carregando}
         onPress={() => setPagina(p => Math.min(totalPaginas, p + 1))}
-        disabled={pagina >= totalPaginas || carregando}
-      >
-        <Text style={styles.txtPagina}>Próxima ›</Text>
-      </TouchableOpacity>
+      />
     </View>
   );
 
+  // Engrenagem no topo: abre as configurações
+  const engrenagem = (
+    <Pressable
+      onPress={() => router.push('/configuracoes')}
+      style={({ hovered, pressed }: any) => [styles.engrenagem, (hovered || pressed) && styles.engrenagemRealce, CURSOR_WEB]}
+      accessibilityRole="button"
+      accessibilityLabel="Configurações"
+    >
+      <Text style={styles.engrenagemTxt}>{'⚙︎'}</Text>
+    </Pressable>
+  );
+
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+    <TelaNeon
+      larguraMaxima={1200}
+      centralizar={false}
+      divisor
+      acaoTopo={engrenagem}
+      refreshControl={<RefreshControl refreshing={carregando} onRefresh={carregarGames} tintColor={ROSA_NEON} colors={[ROSA_NEON]} />}
+    >
+      <View style={[styles.cabecalho, larga && styles.cabecalhoLargo]}>
         <Text style={styles.titulo}>Gerenciar Jogos</Text>
-        <View style={styles.headerBotoes}>
-          <TouchableOpacity style={styles.btnItens} onPress={() => router.push('/admin/itens')}>
-            <Text style={styles.btnTexto}>🧸 Brinquedos e lugares</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.btnAdicionar} onPress={() => router.push('/admin/criar')}>
-            <Text style={styles.btnTexto}>+ Novo</Text>
-          </TouchableOpacity>
+        <View style={styles.cabecalhoBotoes}>
+          <BotaoPrincipalNeon
+            titulo="Add itens"
+            variante="secundario"
+            raio={12}
+            tamanho="sm"
+            onPress={() => router.push('/admin/itens')}
+            style={styles.botaoTopo}
+          />
+          <BotaoPrincipalNeon
+            titulo="Novo game"
+            iconeEsquerda="+"
+            raio={12}
+            tamanho="sm"
+            onPress={() => router.push('/admin/criar')}
+            style={styles.botaoTopo}
+          />
         </View>
       </View>
 
-      {/* Busca pelo título */}
-      <View style={styles.buscaLinha}>
-        <TextInput
-          style={styles.buscaInput}
-          placeholder="Buscar pelo título (mín. 3 letras)"
-          placeholderTextColor="#777"
-          value={busca}
-          onChangeText={setBusca}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        {!!busca && (
-          <TouchableOpacity style={styles.btnLimpar} onPress={() => setBusca('')}>
-            <Text style={styles.txtLimpar}>✕</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-      {buscaCurta && <Text style={styles.dica}>Digite pelo menos {MIN_BUSCA} letras para buscar.</Text>}
+      <View style={[styles.filtros, larga && styles.filtrosLargos]}>
+        <View style={[styles.buscaCaixa, larga && { flex: 1, maxWidth: 520 }]}>
+          <BuscaNeon
+            valor={busca}
+            onChange={setBusca}
+            placeholder="Buscar pelo título (mín. 3 letras)"
+            corIcone="#9A8A92"
+            limpavel
+            style={styles.busca}
+          />
+          {buscaCurta && <Text style={styles.dica}>Digite pelo menos {MIN_BUSCA} letras para buscar.</Text>}
+        </View>
 
-      {/* Itens por página */}
-      <View style={styles.tamanhos}>
-        <Text style={styles.labelTamanho}>Por página:</Text>
-        {TAMANHOS.map(t => (
-          <TouchableOpacity
-            key={t}
-            style={[styles.chip, t === porPagina && styles.chipAtivo]}
-            onPress={() => mudarTamanho(t)}
-          >
-            <Text style={[styles.txtChip, t === porPagina && styles.txtChipAtivo]}>{t}</Text>
-          </TouchableOpacity>
-        ))}
-        {carregando && games.length > 0 && <ActivityIndicator size="small" color="#e91e63" style={{ marginLeft: 8 }} />}
+        <View style={styles.tamanhos}>
+          <ChipsNeon rotulo="Por página:" opcoes={TAMANHOS} valor={porPagina} onChange={mudarTamanho} />
+          {carregando && games.length > 0 && <ActivityIndicator size="small" color={ROSA_NEON} />}
+        </View>
       </View>
 
       <Text style={styles.total}>{resumo()}</Text>
       {!!erro && <Text style={styles.erro}>Erro ao buscar os jogos: {erro}</Text>}
 
-      <ScrollView
-        style={styles.lista}
-        contentContainerStyle={styles.listaConteudo}
-        refreshControl={<RefreshControl refreshing={carregando} onRefresh={carregarGames} tintColor="#e91e63" />}
-      >
+      <GradeNeon larguraMinima={340} espaco={16} maxColunas={3} alinhar="inicio">
         {games.map(renderCard)}
-        {!carregando && games.length === 0 && (
-          <Text style={styles.vazio}>
-            {buscaAplicada ? `Nenhum jogo encontrado com "${buscaAplicada}" no título.` : 'Nenhum jogo cadastrado ainda.'}
-          </Text>
-        )}
-        {total > porPagina && renderPaginacao()}
-      </ScrollView>
+      </GradeNeon>
 
-      {/* MODAL DE DETALHES DO JOGO */}
-      <Modal visible={modalVisible} animationType="fade" transparent>
+      {!carregando && games.length === 0 && (
+        <Text style={styles.vazio}>
+          {buscaAplicada ? `Nenhum jogo encontrado com "${buscaAplicada}" no título.` : 'Nenhum jogo cadastrado ainda.'}
+        </Text>
+      )}
+      {total > porPagina && renderPaginacao()}
+
+      {/* MODAL DE DETALHES DO JOGO (duplo clique no cartão) */}
+      <Modal visible={modalVisible} animationType="fade" transparent onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setModalVisible(false)} accessibilityLabel="Fechar" />
           <View style={styles.modalContent}>
             <ScrollView showsVerticalScrollIndicator={false}>
               {selectedGame?.imagem && (
@@ -312,7 +335,7 @@ export default function AdminDashboard() {
               <Text style={styles.modalTitulo}>{selectedGame?.titulo}</Text>
 
               <View style={styles.badgeContainer}>
-                <View style={[styles.badge, { backgroundColor: selectedGame?.nivel === 'picante' ? '#e91e63' : selectedGame?.nivel === 'moderado' ? '#ff9800' : '#4caf50' }]}>
+                <View style={[styles.badge, { backgroundColor: selectedGame?.nivel === 'picante' ? '#E11D48' : selectedGame?.nivel === 'moderado' ? '#F59E0B' : '#16A34A' }]}>
                   <Text style={styles.badgeTexto}>{selectedGame?.nivel.toUpperCase()}</Text>
                 </View>
                 <Text style={styles.modalPontos}>{selectedGame?.pontos} Pontos</Text>
@@ -334,88 +357,88 @@ export default function AdminDashboard() {
                 </View>
               )}
 
-              <TouchableOpacity
-                style={styles.btnFecharModal}
-                onPress={() => setModalVisible(false)}
-              >
-                <Text style={styles.txtBtnFechar}>Fechar</Text>
-              </TouchableOpacity>
+              <BotaoPrincipalNeon titulo="Fechar" variante="contorno" raio={12} onPress={() => setModalVisible(false)} style={{ marginTop: 10 }} />
             </ScrollView>
           </View>
         </View>
       </Modal>
-    </View>
+    </TelaNeon>
   );
 }
 
+const ROSA_TEXTO = '#FF5C98';
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#121212', padding: 20 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, marginTop: 40 },
-  titulo: { fontSize: 24, color: '#fff', fontWeight: 'bold' },
-  headerBotoes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, flexShrink: 1 },
-  btnItens: { backgroundColor: '#333', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#e91e63' },
-  btnAdicionar: { backgroundColor: '#e91e63', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
-  btnTexto: { color: '#fff', fontWeight: 'bold' },
+  // Cabeçalho
+  cabecalho: { marginTop: 18, marginBottom: 22, gap: 16 },
+  cabecalhoLargo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  titulo: {
+    fontSize: 30, fontWeight: 'bold', color: ROSA_TEXTO,
+    textShadowColor: 'rgba(255, 46, 121, 0.65)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
+  },
+  cabecalhoBotoes: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
+  botaoTopo: { flexShrink: 1 },
 
-  // Busca
-  buscaLinha: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1E1E1E', borderWidth: 1, borderColor: '#333', borderRadius: 8, marginBottom: 6 },
-  buscaInput: { flex: 1, color: '#fff', paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
-  btnLimpar: { paddingHorizontal: 14, paddingVertical: 10 },
-  txtLimpar: { color: '#aaa', fontSize: 16 },
-  dica: { color: '#888', fontSize: 12, marginBottom: 6 },
+  // Busca e itens por página
+  filtros: { gap: 18, marginBottom: 18 },
+  filtrosLargos: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap' },
+  buscaCaixa: {},
+  busca: { borderRadius: 12, height: 52, backgroundColor: 'rgba(28, 22, 26, 0.78)' },
+  dica: { color: '#9A8A92', fontSize: 12, marginTop: 6 },
+  tamanhos: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52 },
+  total: { color: '#9A8A92', fontSize: 15, marginBottom: 16 },
+  erro: { color: '#FFB800', marginBottom: 12 },
+  vazio: { color: '#9A8A92', textAlign: 'center', marginTop: 20 },
 
-  // Itens por página
-  tamanhos: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 6, marginBottom: 12 },
-  labelTamanho: { color: '#aaa', marginRight: 2 },
-  chip: { borderWidth: 1, borderColor: '#444', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 5 },
-  chipAtivo: { backgroundColor: '#e91e63', borderColor: '#e91e63' },
-  txtChip: { color: '#ccc', fontWeight: 'bold' },
-  txtChipAtivo: { color: '#fff' },
+  // Cartão de cada jogo
+  card: {
+    flex: 1,
+    backgroundColor: 'rgba(28, 20, 25, 0.78)',
+    borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.10)',
+    padding: 18,
+  },
+  cardRealce: { borderColor: 'rgba(255, 46, 121, 0.55)', boxShadow: '0 0 16px rgba(255, 46, 121, 0.25)' },
+  cardTopo: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 10 },
+  cardTextos: { flex: 1, gap: 10, minHeight: 70, justifyContent: 'center' },
+  cardTitulo: { fontSize: 20, color: '#fff', fontWeight: '600' },
+  icones: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  icone: {
+    width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255, 46, 121, 0.14)', borderWidth: 1, borderColor: 'rgba(255, 46, 121, 0.22)',
+  },
+  iconeTxt: { fontSize: 15 },
+  cardThumb: { width: 70, height: 70, borderRadius: 12 },
+  cardDesc: { color: '#C8B8C0', fontSize: 15, lineHeight: 22 },
+  cardMeta: { color: ROSA_TEXTO, fontSize: 15, marginTop: 10 },
+  separador: { color: '#7E7077' },
+  acoes: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 'auto', paddingTop: 16 },
+
+  // Engrenagem do topo
+  engrenagem: {
+    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(28, 22, 26, 0.85)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  engrenagemRealce: { borderColor: ROSA_NEON, boxShadow: '0 0 12px rgba(255, 46, 121, 0.5)' },
+  engrenagemTxt: { color: '#fff', fontSize: 24, marginTop: -2 },
 
   // Paginação
-  paginacao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 5 },
-  btnPagina: { backgroundColor: '#333', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8 },
-  txtPagina: { color: '#fff', fontWeight: 'bold' },
-  infoPagina: { color: '#aaa' },
-  desativado: { opacity: 0.4 },
+  paginacao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 22 },
+  infoPagina: { color: '#B9A9B1' },
 
-  // Estilos do Card na Lista
-  card: { backgroundColor: '#1E1E1E', padding: 15, borderRadius: 12, marginBottom: 15, borderWidth: 1, borderColor: '#333' },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 5 },
-  tituloLinha: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginRight: 10 },
-  cardTitulo: { fontSize: 18, color: '#fff', fontWeight: 'bold', flexShrink: 1 },
-  icones: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  iconeItem: { backgroundColor: '#2A2A2A', borderWidth: 1, borderColor: '#444' },
-  icone: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  iconeCamera: { backgroundColor: '#e91e63' },
-  iconeChat: { backgroundColor: '#7c4dff' },
-  iconeTxt: { fontSize: 15 },
-  cardThumb: { width: 50, height: 50, borderRadius: 8 },
-  cardDesc: { color: '#ccc', marginVertical: 5 },
-  cardNivel: { color: '#e91e63', fontSize: 12, fontWeight: 'bold' },
-  acoes: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10 },
-  btnEditar: { backgroundColor: '#333', padding: 8, borderRadius: 6 },
-  btnExcluir: { backgroundColor: '#b71c1c', padding: 8, borderRadius: 6 },
-  txtAcao: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
-  vazio: { color: '#aaa', textAlign: 'center', marginTop: 20 },
-  total: { color: '#aaa', marginBottom: 12 },
-  erro: { color: '#ffb300', marginBottom: 12 },
-  lista: { flex: 1, minHeight: 0 },
-  listaConteudo: { paddingBottom: 40 },
-
-  // Estilos do Modal
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalContent: { backgroundColor: '#1E1E1E', borderRadius: 16, width: '100%', maxWidth: 500, maxHeight: '80%', padding: 20, borderWidth: 1, borderColor: '#333' },
-  modalImagem: { width: '100%', height: 200, borderRadius: 12, marginBottom: 15, resizeMode: 'cover' },
-  modalTitulo: { fontSize: 24, color: '#fff', fontWeight: 'bold', marginBottom: 10 },
+  // Modal de detalhes
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(5, 3, 4, 0.8)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalContent: {
+    backgroundColor: 'rgba(26, 19, 23, 0.97)', borderRadius: 22, width: '100%', maxWidth: 520, maxHeight: '85%', padding: 22,
+    borderWidth: 1.5, borderColor: 'rgba(255, 46, 121, 0.85)', boxShadow: '0 0 30px 3px rgba(255, 46, 121, 0.3)',
+  },
+  modalImagem: { width: '100%', height: 220, borderRadius: 14, marginBottom: 16, resizeMode: 'cover' },
+  modalTitulo: { fontSize: 24, color: '#fff', fontWeight: 'bold', marginBottom: 12 },
   badgeContainer: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 15 },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
   badgeTexto: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
-  modalPontos: { color: '#e91e63', fontSize: 16, fontWeight: 'bold' },
-  modalDescricao: { color: '#ddd', fontSize: 16, lineHeight: 24, marginBottom: 20 },
+  modalPontos: { color: ROSA_TEXTO, fontSize: 16, fontWeight: 'bold' },
+  modalDescricao: { color: '#E6DADF', fontSize: 16, lineHeight: 24, marginBottom: 20 },
   modalInfoRow: { flexDirection: 'row', marginBottom: 10, alignItems: 'flex-start' },
-  modalLabel: { color: '#888', fontWeight: 'bold', width: 90 },
+  modalLabel: { color: '#9A8A92', fontWeight: 'bold', width: 90 },
   modalValor: { color: '#fff', flex: 1 },
-  btnFecharModal: { backgroundColor: '#333', padding: 15, borderRadius: 8, alignItems: 'center', marginTop: 10 },
-  txtBtnFechar: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
 });

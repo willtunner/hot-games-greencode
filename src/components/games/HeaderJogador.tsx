@@ -1,5 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Avatar, rotuloGenero } from '../../app/game/Avatar';
+import { LinearGradient } from 'expo-linear-gradient';
+import { rotuloGenero } from '../../app/game/Avatar';
+import { AMARELO_NEON, AvatarNeon, CartaoNeon, GRADIENTE_ATIVO } from '../neon';
 
 interface Props {
   nome?: string;
@@ -7,32 +9,44 @@ interface Props {
   genero?: string;
   avatarUrl?: string;
   pontos: number;
+  /** Dono da partida: cartão amarelo (padrão: sim) */
+  dono?: boolean;
+  /** Mostra "(você)" ao lado do nome */
+  souEu?: boolean;
 }
 
-export function HeaderJogador({ nome, idade, genero, avatarUrl, pontos }: Props) {
+/** Cartão de cima do jogo: o dono da partida em amarelo, com os pontos em destaque. */
+export function HeaderJogador({ nome, idade, genero, avatarUrl, pontos, dono = true, souEu }: Props) {
   return (
-    <View style={styles.header}>
-      <Avatar uri={avatarUrl} nome={nome} tamanho={60} />
+    <CartaoNeon dourado={dono} style={styles.header}>
+      <AvatarNeon uri={avatarUrl} genero={genero} tamanho={62} corAnel={dono ? AMARELO_NEON : undefined} />
       <View style={styles.info}>
-        <Text style={styles.nome} numberOfLines={1}>{nome || 'Você'}</Text>
+        <Text style={styles.nome} numberOfLines={1}>
+          {nome || 'Você'}{souEu && <Text style={styles.voce}>  (você)</Text>}
+        </Text>
         <Text style={styles.detalhe}>
           {[idade ? `${idade} anos` : '', rotuloGenero(genero)].filter(Boolean).join(' • ')}
         </Text>
       </View>
       <View style={styles.placar}>
+        <LinearGradient colors={GRADIENTE_ATIVO} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 14 }]} />
         <Text style={styles.pontos}>{pontos}</Text>
         <Text style={styles.legenda}>pontos</Text>
       </View>
-    </View>
+    </CartaoNeon>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#1E1E1E', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#2E2E2E' },
-  info: { flex: 1 },
-  nome: { color: '#fff', fontSize: 19, fontWeight: 'bold' },
-  detalhe: { color: '#9a9a9a', fontSize: 14, marginTop: 3 },
-  placar: { alignItems: 'center', backgroundColor: '#e91e63', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 14, minWidth: 72 },
-  pontos: { color: '#fff', fontSize: 22, fontWeight: 'bold' },
-  legenda: { color: '#fff', fontSize: 11 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
+  info: { flex: 1, minWidth: 0 },
+  nome: { color: '#fff', fontSize: 21, fontWeight: 'bold' },
+  voce: { color: '#B9A9B1', fontSize: 14, fontWeight: '500' },
+  detalhe: { color: '#B9A9B1', fontSize: 15, marginTop: 4 },
+  placar: {
+    alignItems: 'center', justifyContent: 'center', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 16, minWidth: 80,
+    overflow: 'hidden', boxShadow: '0 0 16px rgba(255, 0, 85, 0.45)',
+  },
+  pontos: { color: '#fff', fontSize: 26, fontWeight: 'bold' },
+  legenda: { color: '#fff', fontSize: 12 },
 });

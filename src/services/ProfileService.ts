@@ -24,6 +24,17 @@ export const ProfileService = {
     return data;
   },
 
+  /**
+   * Foto, nome e dados de quem me convidou para uma partida.
+   * Usa a função do banco (sql/convite-remetente.sql), que só libera se existir um convite pendente dessa pessoa para mim.
+   */
+  perfilDeQuemConvidou: async (deId: string): Promise<Perfil | null> => {
+    const { data, error } = await supabase.rpc('perfil_de_quem_convidou', { p_de: deId });
+    if (!error && data) return data as Perfil;
+    if (error) console.warn('perfil_de_quem_convidou indisponível (rode sql/convite-remetente.sql):', error.message);
+    return ProfileService.obterPerfilCompleto(deId);
+  },
+
   atualizarPerfil: async (userId: string, dados: Partial<Perfil>) => {
     const { error } = await supabase
       .from('profiles')
@@ -67,4 +78,4 @@ export const ProfileService = {
     const relacoes = await FriendService.listar(userId);
     return relacoes.filter(r => r.status === 'accepted').map(r => r.outro);
   }
-};
+};

@@ -12,7 +12,7 @@ interface Props {
   onPress: () => void;
   /** Ícone neon fixo à esquerda (opcional) */
   icone?: ImageSourcePropType;
-  /** Proporção largura/altura do ícone */
+  /** Proporção largura/altura do ícone (altura padrão 45) */
   proporcaoIcone?: number;
   alturaIcone?: number;
   /** Altura do botão (padrão 64) */
@@ -30,11 +30,11 @@ const RAIO = 16;
  * Ocupa toda a largura do pai — use dentro da <GradeNeon> para várias opções lado a lado.
  */
 export function BotaoOpcaoNeon({
-  titulo, onPress, icone, proporcaoIcone = 1, alturaIcone = 36, altura = 64,
+  titulo, onPress, icone, proporcaoIcone = 1, alturaIcone = 45, altura = 64,
   selecionado, desabilitado, style,
 }: Props) {
   const { visual, props } = useInteracaoNeon(onPress, { selecionado, desabilitado });
-  const margemTexto = icone ? 72 : 18;
+  const margemTexto = icone ? 78 : 18;
 
   return (
     <Pressable
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
   },
   desabilitado: { opacity: 0.45 },
   iconeCaixa: {
-    position: 'absolute', left: 14, top: 0, bottom: 0, width: 50,
+    position: 'absolute', left: 12, top: 0, bottom: 0, width: 56,
     alignItems: 'center', justifyContent: 'center',
   },
   texto: { color: '#fff', fontSize: 18, fontWeight: '600', letterSpacing: 0.2, textAlign: 'center' },

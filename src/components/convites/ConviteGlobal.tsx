@@ -54,7 +54,8 @@ export function ConviteGlobal() {
     const carga = ++ultimaCarga.current;
     try {
       const pendente = userId ? await ConviteService.pendenteParaMim() : null;
-      const perfil = pendente ? await ProfileService.obterPerfilCompleto(pendente.de) : null;
+      // Quem convidou (foto, nome, idade, gênero...): vem do banco com segurança, mesmo sem acesso direto ao perfil
+      const perfil = pendente?.de ? await ProfileService.perfilDeQuemConvidou(pendente.de) : null;
       if (carga !== ultimaCarga.current) return;
       setConvite(pendente);
       setRemetente(perfil);

@@ -4,6 +4,7 @@
 
 Gerar apk local, dentro da pasta android
 .\gradlew assembleRelease
+.\gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a #Arquitetura do celular
 .\gradlew clean
 .\gradlew cleanBuildCache
 npx expo prebuild --clean

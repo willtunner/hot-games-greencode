@@ -4,7 +4,7 @@
     "slug": "hot-gamer",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icones/home/app/logo-greencode.png",
+    "icon": "./assets/icones/home/app/icone-app.png",
     "userInterfaceStyle": "light",
     "splash": {
       "image": "./assets/icones/home/app/hearts.png",
@@ -29,15 +29,17 @@
           "imageWidth": 160,
           "resizeMode": "contain"
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundColor": "#ffffff"
+        "foregroundImage": "./assets/icones/home/app/icone-android-frente.png",
+        "backgroundImage": "./assets/icones/home/app/icone-android-fundo.png",
+        "backgroundColor": "#090608"
       },
       "permissions": [
         "android.permission.CAMERA",

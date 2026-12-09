@@ -20,7 +20,7 @@ type Aba = 'online' | 'offline';
 
 /**
  * Modal "Convidar amigo" no visual neon: busca, abas Online / Offline e convite.
- * Amigos offline também podem ser convidados (recebem a notificação).
+ * Só quem está online (logado, com o app aberto) pode ser convidado; os offline aparecem na outra aba.
  */
 export function ConvidarAmigoModal({ visivel, amigos, online, ocupado, erro, onConvidar, onFechar }: Props) {
   const [busca, setBusca] = useState('');
@@ -80,7 +80,7 @@ export function ConvidarAmigoModal({ visivel, amigos, online, ocupado, erro, onC
 
           {!!erro && <Text style={styles.erro}>{erro}</Text>}
           {aba === 'offline' && lista.length > 0 && (
-            <Text style={styles.dica}>Quem está offline recebe uma notificação com o seu convite.</Text>
+            <Text style={styles.dica}>Só dá para convidar quem está online agora. Peça para a pessoa abrir o app e entrar na conta.</Text>
           )}
 
           <ScrollView style={styles.lista} contentContainerStyle={{ flexGrow: 0 }}>
@@ -101,13 +101,14 @@ export function ConvidarAmigoModal({ visivel, amigos, online, ocupado, erro, onC
                       <Text style={styles.statusOffline}>Offline</Text>
                     )}
                   </View>
+                  {/* Convite só para quem está logado e com o app aberto agora */}
                   <BotaoPrincipalNeon
-                    titulo="Convidar"
+                    titulo={estaOnline ? 'Convidar' : 'Offline'}
                     iconeEsquerda={estaOnline ? '+' : undefined}
                     variante={estaOnline ? 'cheio' : 'contorno'}
                     tamanho="sm"
-                    desabilitado={ocupado}
-                    onPress={() => onConvidar(a)}
+                    desabilitado={ocupado || !estaOnline}
+                    onPress={() => estaOnline && onConvidar(a)}
                   />
                 </View>
               );
