@@ -26,6 +26,13 @@ export default function Games() {
   const [erro, setErro] = useState('');
   // Salas em que alguém saiu: selo vermelho "SALA INATIVA"
   const [inativas, setInativas] = useState<Set<string>>(new Set());
+  // Salas com a lista de jogadores aberta (todas começam recolhidas)
+  const [abertas, setAbertas] = useState<Set<string>>(new Set());
+  const alternarJogadores = (id: string) => setAbertas(atual => {
+    const nova = new Set(atual);
+    if (nova.has(id)) nova.delete(id); else nova.add(id);
+    return nova;
+  });
 
   const carregar = useCallback(async () => {
     try {
@@ -127,14 +134,24 @@ export default function Games() {
           </Text>
 
           {/* Jogadores da sala, em linhas como a lista de amigos */}
-          <Text style={styles.secao}>Jogadores ({item.jogadores.length})</Text>
-          {item.jogadores.length ? item.jogadores.map((j, i) => (
+          {/* Toque em "Jogadores" para mostrar ou esconder a lista */}
+          <Pressable
+            onPress={() => alternarJogadores(item.id)}
+            style={[styles.secaoLinha, CURSOR_WEB]}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: abertas.has(item.id) }}
+            accessibilityLabel={`Jogadores (${item.jogadores.length})`}
+          >
+            <Text style={styles.secao}>Jogadores ({item.jogadores.length})</Text>
+            <Text style={styles.seta}>{abertas.has(item.id) ? '▲' : '▼'}</Text>
+          </Pressable>
+          {abertas.has(item.id) && (item.jogadores.length ? item.jogadores.map((j, i) => (
             <View key={j.id ?? i} style={styles.jogador}>
               <AvatarNeon uri={j.avatar_url} genero={j.genero} tamanho={34} anel={false} />
               <Text style={styles.jogadorNome} numberOfLines={1}>{j.nickname || 'Jogador'}</Text>
               <Text style={styles.jogadorGenero}>{rotuloGenero(j.genero)}</Text>
             </View>
-          )) : <Text style={styles.info}>Sala sem jogadores</Text>}
+          )) : <Text style={styles.info}>Sala sem jogadores</Text>)}
 
           <View style={[styles.linha, { marginTop: 18 }]}>
             <BotaoPrincipalNeon titulo="Abrir sala" iconeImagem={ICONES.abrir} proporcaoIconeImagem={0.896} raio={12} onPress={() => abrir(item)} style={styles.flex} />
@@ -206,7 +223,9 @@ const styles = StyleSheet.create({
     color: '#fff', fontSize: 27, fontWeight: 'bold', flexShrink: 1,
     textShadowColor: SOMBRA_TITULO, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
   },
-  secao: { color: '#fff', fontSize: 17, fontWeight: '600', marginTop: 18, marginBottom: 10 },
+  secaoLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 18, marginBottom: 10 },
+  secao: { color: '#fff', fontSize: 17, fontWeight: '600' },
+  seta: { color: ROSA_NEON, fontSize: 11 },
   jogador: {
     flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8,
     paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10,
