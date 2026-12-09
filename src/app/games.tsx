@@ -1,9 +1,10 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Alert, Platform, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, Image, Pressable, StyleSheet, Alert, Platform, ActivityIndicator, RefreshControl } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { MinhaSala, SalaService } from '../services/SalaService';
 import { ParticipanteService } from '../services/ParticipanteService';
 import { PresenceService } from '../services/PresenceService';
+import { MidiaService } from '../services/MidiaService';
 import { LinearGradient } from 'expo-linear-gradient';
 import { rotuloGenero } from './game/Avatar';
 import { TelaNeon, GradeNeon, AvatarNeon, BotaoPrincipalNeon, CURSOR_WEB, ROSA_NEON, SOMBRA_TITULO } from '../components/neon';
@@ -27,6 +28,8 @@ export default function Games() {
   const [erro, setErro] = useState('');
   // Salas em que alguém saiu: selo vermelho "SALA INATIVA"
   const [inativas, setInativas] = useState<Set<string>>(new Set());
+  // Quantidade de mídias de cada sala (número acima do botão Mídias)
+  const [qtdMidias, setQtdMidias] = useState<Record<string, number>>({});
   // Salas com a lista de jogadores aberta (todas começam recolhidas)
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
   const alternarJogadores = (id: string) => setAbertas(atual => {
@@ -39,9 +42,14 @@ export default function Games() {
     try {
       const lista = await SalaService.listar();
       // Busca quais estão inativas ANTES de mostrar (não aparece "ativa" e depois troca)
-      const semAlguem = await SalaService.comSaida(lista.map(s => s.id));
+      const ids = lista.map(s => s.id);
+      const [semAlguem, midias] = await Promise.all([
+        SalaService.comSaida(ids),
+        MidiaService.contarPorSala(ids).catch(() => ({} as Record<string, number>)),
+      ]);
       setSalas(lista);
       setInativas(semAlguem);
+      setQtdMidias(midias);
       setErro('');
     } catch (error: any) {
       setErro(error.message);
@@ -146,7 +154,9 @@ export default function Games() {
           </Text>
 
           {/* Jogadores da sala, em linhas como a lista de amigos */}
-          {/* Toque em "Jogadores" para mostrar ou esconder a lista */}
+          {/* "Jogadores" (toque para abrir/fechar) à esquerda; nº de mídias à direita, acima do botão Mídias */}
+          <View style={styles.linhaJogadores}>
+          <View style={styles.metade}>
           <Pressable
             onPress={() => alternarJogadores(item.id)}
             style={[styles.secaoLinha, CURSOR_WEB]}
@@ -157,6 +167,14 @@ export default function Games() {
             <Text style={styles.secao}>Jogadores ({item.jogadores.length})</Text>
             <Text style={styles.seta}>{abertas.has(item.id) ? '▲' : '▼'}</Text>
           </Pressable>
+          </View>
+          <View style={[styles.metade, styles.centro]}>
+            <View style={styles.contador} accessibilityLabel={`${qtdMidias[item.id] ?? 0} mídias nesta sala`}>
+              <Image source={ICONES.midia} style={styles.contadorIcone} resizeMode="contain" />
+              <Text style={styles.contadorTexto}>{qtdMidias[item.id] ?? 0}</Text>
+            </View>
+          </View>
+          </View>
           {abertas.has(item.id) && (item.jogadores.length ? item.jogadores.map((j, i) => (
             <View key={j.id ?? i} style={styles.jogador}>
               <AvatarNeon uri={j.avatar_url} genero={j.genero} tamanho={34} anel={false} />
@@ -237,7 +255,22 @@ const styles = StyleSheet.create({
     color: '#fff', fontSize: 27, fontWeight: 'bold', flexShrink: 1,
     textShadowColor: SOMBRA_TITULO, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
   },
-  secaoLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 18, marginBottom: 10 },
+  linhaJogadores: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 18, marginBottom: 10 },
+  metade: { flex: 1 },
+  centro: { alignItems: 'center' },
+  secaoLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
+  // Quantidade de mídias: pílula rosa com o ícone da claquete
+  contador: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 12, borderRadius: 14,
+    backgroundColor: 'rgba(255, 0, 85, 0.12)', borderWidth: 1, borderColor: 'rgba(255, 46, 121, 0.55)',
+  },
+  // Ícone e número com a mesma altura (18) e centralizados entre si
+  contadorIcone: { width: 13, height: 18, tintColor: '#FF8FB5', transform: [{ translateY: -1 }] },
+  contadorTexto: {
+    color: '#FF8FB5', fontSize: 14, fontWeight: 'bold',
+    lineHeight: 18, includeFontPadding: false, textAlignVertical: 'center',
+    transform: [{ translateY: 2 }], // desce 2px para alinhar com o ícone
+  },
   secao: { color: '#fff', fontSize: 17, fontWeight: '600' },
   seta: { color: ROSA_NEON, fontSize: 11 },
   jogador: {

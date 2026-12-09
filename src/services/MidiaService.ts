@@ -65,6 +65,16 @@ const comLinks = async (midias: Omit<Midia, 'url'>[]): Promise<Midia[]> => {
 };
 
 export const MidiaService = {
+  // Quantas mídias (fotos e mensagens) cada sala tem — usado na tela Games
+  contarPorSala: async (salaIds: string[]): Promise<Record<string, number>> => {
+    if (!salaIds.length) return {};
+    const { data, error } = await supabase.from('partida_midias').select('sala_id').in('sala_id', salaIds);
+    if (error) throw new Error(error.message);
+    const contagem: Record<string, number> = {};
+    (data || []).forEach((m: { sala_id: string }) => { contagem[m.sala_id] = (contagem[m.sala_id] ?? 0) + 1; });
+    return contagem;
+  },
+
   // Envia a mensagem do desafio atual e registra no histórico da partida
   enviarTextoDesafio: async (salaId: string, texto: string) => {
     const { error } = await supabase.rpc('partida_registrar_texto', { p_sala: salaId, p_texto: texto });

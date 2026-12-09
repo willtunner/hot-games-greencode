@@ -267,7 +267,7 @@ export default function AdminDashboard() {
       acaoTopo={engrenagem}
       refreshControl={<RefreshControl refreshing={carregando} onRefresh={carregarGames} tintColor={ROSA_NEON} colors={[ROSA_NEON]} />}
     >
-      <View style={[styles.cabecalho, larga && styles.cabecalhoLargo]}>
+      <View style={styles.cabecalho}>
         <Text style={styles.titulo}>Gerenciar Jogos</Text>
         <View style={styles.cabecalhoBotoes}>
           <BotaoPrincipalNeon
@@ -373,12 +373,12 @@ const ROSA_TEXTO = '#FF5C98';
 const styles = StyleSheet.create({
   // Cabeçalho
   cabecalho: { marginTop: 18, marginBottom: 22, gap: 16 },
-  cabecalhoLargo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   titulo: {
     fontSize: 30, fontWeight: 'bold', color: ROSA_TEXTO,
     textShadowColor: 'rgba(255, 46, 121, 0.65)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
   },
-  cabecalhoBotoes: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
+  // "Add itens" à esquerda e "+ Novo game" à direita, na largura toda
+  cabecalhoBotoes: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   botaoTopo: { flexShrink: 1 },
 
   // Busca e itens por página
