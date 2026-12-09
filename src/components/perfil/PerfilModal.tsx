@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import type { Perfil } from '../../services/ProfileService';
 import { AmigosSection } from '../amigos/AmigosSection';
 import { useAmizades } from '../../hooks/useAmizades';
@@ -78,6 +79,13 @@ export function PerfilModal({
       <View style={styles.fundo}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onFechar} accessibilityLabel="Fechar" />
 
+        {/* Moldura igual à dos cartões de Games: borda em degradê (cinza → rosa) com brilho */}
+        <LinearGradient
+          colors={['rgba(255, 255, 255, 0.16)', 'rgba(255, 46, 121, 0.55)', '#FF2E79']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.moldura, estreito && { borderRadius: 22 }]}
+        >
         <View style={[styles.caixa, estreito && styles.caixaEstreita]}>
           <Pressable onPress={onFechar} hitSlop={10} style={[styles.xis, CURSOR_WEB]} accessibilityRole="button" accessibilityLabel="Fechar">
             {({ hovered }: any) => <Text style={[styles.xisTexto, hovered && { color: ROSA_NEON }]}>✕</Text>}
@@ -152,6 +160,7 @@ export function PerfilModal({
             </Pressable>
           </ScrollView>
         </View>
+        </LinearGradient>
       </View>
     </Modal>
   );
@@ -159,14 +168,18 @@ export function PerfilModal({
 
 const styles = StyleSheet.create({
   fundo: { flex: 1, backgroundColor: 'rgba(5, 3, 4, 0.8)', justifyContent: 'center', alignItems: 'center', padding: 14 },
-  caixa: {
+  moldura: {
     width: '100%', maxWidth: 610, maxHeight: '92%',
+    borderRadius: 26, padding: 1.5,
+    boxShadow: '0 0 30px 3px rgba(255, 46, 121, 0.28)',
+  },
+  caixa: {
+    flexShrink: 1,
     backgroundColor: 'rgba(26, 19, 23, 0.97)',
-    borderRadius: 26, borderWidth: 1.5, borderColor: 'rgba(255, 46, 121, 0.85)',
-    boxShadow: '0 0 34px 4px rgba(255, 46, 121, 0.35)',
+    borderRadius: 25,
     paddingHorizontal: 34, paddingTop: 30, paddingBottom: 12,
   },
-  caixaEstreita: { paddingHorizontal: 18, paddingTop: 24, borderRadius: 22 },
+  caixaEstreita: { paddingHorizontal: 18, paddingTop: 24, borderRadius: 21 },
   xis: { position: 'absolute', top: 20, right: 22, zIndex: 2, padding: 4 },
   xisTexto: { color: '#B9A9B1', fontSize: 24 },
 

@@ -146,7 +146,11 @@ export function ConviteGlobal() {
   return (
     <>
     {!!userId && permissao === 'default' && (
-      <TouchableOpacity style={styles.ativar} onPress={async () => setPermissao(await pedirPermissao())}>
+      <TouchableOpacity style={styles.ativar} onPress={async () => {
+        const p = await pedirPermissao();
+        setPermissao(p);
+        if (p === 'granted') registrarDispositivo(); // push com o site fechado
+      }}>
         <Text style={styles.txt}>🔔 Ativar notificações</Text>
       </TouchableOpacity>
     )}

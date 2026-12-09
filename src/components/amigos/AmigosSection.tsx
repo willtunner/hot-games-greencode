@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAmizades } from '../../hooks/useAmizades';
 import { Amizade, FriendService, UsuarioBusca } from '../../services/FriendService';
 import { AvatarNeon, BotaoPrincipalNeon, BuscaNeon, CURSOR_WEB, ROSA_NEON } from '../neon';
@@ -42,7 +42,7 @@ function BotaoMini({ titulo, onPress, tipo = 'perigo', disabled = false }:
 }
 
 export function AmigosSection({ userId, amizades }: Props) {
-  const { amigos, recebidos, enviados, relacoes, erro, recarregar, online } = amizades;
+  const { amigos, recebidos, enviados, relacoes, erro, recarregar, online, carregado } = amizades;
   const [termo, setTermo] = useState('');
   const [resultados, setResultados] = useState<UsuarioBusca[]>([]);
   const [mensagem, setMensagem] = useState('');
@@ -105,6 +105,16 @@ export function AmigosSection({ userId, amizades }: Props) {
     || (a.outro.nickname || a.outro.nome || '').localeCompare(b.outro.nickname || b.outro.nome || ''));
   const amigosOnline = ordenados.filter(a => online.has(a.outro.id));
   const amigosVisiveis = verTodos ? ordenados : amigosOnline;
+
+  // Até a primeira consulta terminar, não mostra "nenhum amigo" nem pedidos pela metade
+  if (!carregado) {
+    return (
+      <View style={styles.carregando}>
+        <ActivityIndicator color={ROSA_NEON} />
+        <Text style={styles.situacao}>Carregando amigos...</Text>
+      </View>
+    );
+  }
 
   return (
     <View>
@@ -204,5 +214,6 @@ const styles = StyleSheet.create({
   miniRealce: { boxShadow: '0 0 10px rgba(255, 46, 121, 0.35)' },
   miniTexto: { fontSize: 13, fontWeight: '600' },
   situacao: { color: '#9A8A92', fontSize: 13 },
+  carregando: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 28 },
   vazio: { color: '#9A8A92', fontStyle: 'italic', textAlign: 'center', marginBottom: 10 },
 });

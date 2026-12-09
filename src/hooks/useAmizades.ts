@@ -7,6 +7,8 @@ import { PresenceService } from '../services/PresenceService';
 export function useAmizades(userId: string | null) {
   const [relacoes, setRelacoes] = useState<Amizade[]>([]);
   const [erro, setErro] = useState('');
+  // true depois da primeira consulta (para mostrar "carregando" em vez de "nenhum amigo")
+  const [carregado, setCarregado] = useState(false);
   const ultimaCarga = useRef(0);
   const online = useSyncExternalStore(
     PresenceService.assinarOnline,
@@ -19,6 +21,7 @@ export function useAmizades(userId: string | null) {
     if (!userId) {
       setRelacoes([]);
       setErro('');
+      setCarregado(true);
       return;
     }
     try {
@@ -26,14 +29,19 @@ export function useAmizades(userId: string | null) {
       if (carga !== ultimaCarga.current) return;
       setRelacoes(lista);
       setErro('');
+      setCarregado(true);
     } catch (error: any) {
-      if (carga === ultimaCarga.current) setErro(error.message);
+      if (carga === ultimaCarga.current) {
+        setErro(error.message);
+        setCarregado(true);
+      }
     }
   }, [userId]);
 
   useEffect(() => {
     PresenceService.iniciar();
     setRelacoes([]);
+    setCarregado(false);
     recarregar();
     if (!userId) return;
 
@@ -94,6 +102,7 @@ export function useAmizades(userId: string | null) {
     enviados: relacoes.filter(r => r.status === 'pending' && r.user_id === userId),
     relacoes,
     erro,
+    carregado,
     recarregar,
   };
-}
+}

@@ -311,6 +311,8 @@ export default function AdminDashboard() {
       <Text style={styles.total}>{resumo()}</Text>
       {!!erro && <Text style={styles.erro}>Erro ao buscar os jogos: {erro}</Text>}
 
+      {carregando && games.length === 0 && <ActivityIndicator size="large" color={ROSA_NEON} style={{ marginTop: 30 }} />}
+
       <GradeNeon larguraMinima={340} espaco={16} maxColunas={3} alinhar="inicio">
         {games.map(renderCard)}
       </GradeNeon>

@@ -37,8 +37,48 @@ export const iniciarNotificacoes = (aoResponder: (conviteId: string, acao: Acao)
   return () => navigator.serviceWorker.removeEventListener('message', ouvir);
 };
 
-export const registrarDispositivo = async () => {};
-export const removerDispositivo = async () => {};
+// ---------- Web Push: avisos com o site fechado ----------
+// Chave PÚBLICA do Web Push (pode ficar no código; a privada fica só nos segredos da Edge Function).
+// Se existir EXPO_PUBLIC_VAPID_PUBLIC_KEY no .env, ela tem prioridade.
+const VAPID_PUBLICA = process.env.EXPO_PUBLIC_VAPID_PUBLIC_KEY
+  || 'BP6c_kyK12zczur3ouGEasl2IS13qX2Fxmun6KYZJNH07kUHG8z5QP2JhBJmVl8jGLC7LhY2Av4tMvr0QXcdDOs';
+let destinoAtual: string | null = null;
+
+const chaveEmBytes = (base64: string) => {
+  const b64 = (base64 + '='.repeat((4 - (base64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  const bruto = atob(b64);
+  return Uint8Array.from(bruto, (c) => c.charCodeAt(0));
+};
+
+// Inscreve este navegador para receber push mesmo com o site fechado (precisa da permissão concedida)
+export const registrarDispositivo = async () => {
+  try {
+    if (!suportado() || estadoPermissao() !== 'granted') return;
+    if (!VAPID_PUBLICA) {
+      console.warn('Push com o site fechado desativado: falta EXPO_PUBLIC_VAPID_PUBLIC_KEY no .env');
+      return;
+    }
+    const reg = await registro();
+    if (!reg?.pushManager) return;
+    const inscricao = (await reg.pushManager.getSubscription())
+      ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveEmBytes(VAPID_PUBLICA) }));
+    const dados = inscricao.toJSON();
+    const { supabase } = await import('../lib/supabase');
+    const { error } = await supabase.rpc('salvar_inscricao_push', { p_tipo: 'web', p_destino: dados.endpoint, p_dados: dados });
+    if (error) throw error;
+    destinoAtual = dados.endpoint;
+  } catch (error) {
+    console.warn('Push do navegador indisponível:', error);
+  }
+};
+
+// Ao sair da conta: este navegador para de receber os avisos dessa pessoa
+export const removerDispositivo = async () => {
+  if (!destinoAtual) return;
+  const { supabase } = await import('../lib/supabase');
+  await supabase.rpc('remover_inscricao_push', { p_destino: destinoAtual });
+  destinoAtual = null;
+};
 
 export const mostrarConvite = async (c: { id: string; nome: string; foto?: string }) => {
   if (estadoPermissao() !== 'granted') return;

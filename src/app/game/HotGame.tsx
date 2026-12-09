@@ -26,6 +26,8 @@ export default function HotGame() {
   const [meuPerfil, setMeuPerfil] = useState<Perfil | null>(null);
   const [perfis, setPerfis] = useState<Record<string, Perfil>>({});
   const [jogo, setJogo] = useState<EstadoJogo | null>(null);
+  // Só mostra o dado ou o desafio depois da primeira resposta do banco (evita "jogue o dado" piscando)
+  const [sincronizado, setSincronizado] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const [cameraAberta, setCameraAberta] = useState(false);
@@ -90,6 +92,7 @@ export default function HotGame() {
       if (sala.criador_id) setDonoId(sala.criador_id);
       if (sala.vencedor === null) {
         viuDado.current = true; // ainda na fase do dado
+        setSincronizado(true);
         return;
       }
       const estado = await JogoService.estado(salaId);
@@ -109,6 +112,7 @@ export default function HotGame() {
       }
       if (esperaDado.current) return; // ainda mostrando o resultado do dado
       aplicar(estado);
+      setSincronizado(true);
     } catch (error: any) {
       if (error.message === 'Sala indisponível.') {
         // Excluída por quem a criou
@@ -117,12 +121,14 @@ export default function HotGame() {
         return;
       }
       setErro(error.message);
+      setSincronizado(true); // mostra o erro em vez de ficar carregando
     }
   }, [salaId, aplicar]);
 
   useEffect(() => {
     if (!salaId) return;
     setJogo(null);
+    setSincronizado(false);
     const parar = ConviteService.observarSala(salaId, sincronizar);
     sincronizar();
     // Garantia caso o aviso em tempo real não chegue
@@ -355,6 +361,7 @@ export default function HotGame() {
 
   const renderJogo = () => {
     if (fotosNovas.length) return renderFotoNova(fotosNovas[0]);
+    if (!sincronizado) return <ActivityIndicator size="large" color={ROSA_NEON} style={{ marginTop: 30 }} />;
     if (!jogo) return renderDado();
 
     if (jogo.fase === 'fim') return aviso('Fim das cartas', 'Não há desafios disponíveis para esta formação.');

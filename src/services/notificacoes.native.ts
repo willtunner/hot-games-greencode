@@ -1,5 +1,5 @@
 // Versão CELULAR (Android/iOS)
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { supabase } from '../lib/supabase';
@@ -9,13 +9,19 @@ const CATEGORIA = 'convite_partida';
 let tokenAtual: string | null = null;
 const tratadas = new Set<string>();
 
+// Avisos de vez já mostrados (o do servidor e o local têm a mesma "chave": aparece só um)
+const vezesMostradas = new Set<string>();
+
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+  handleNotification: async (n) => {
+    const d = n.request.content.data as any;
+    if (d?.tipo === 'vez' && d?.chave) {
+      const repetido = vezesMostradas.has(d.chave) && n.request.identifier !== d.chave;
+      vezesMostradas.add(d.chave);
+      if (repetido) return { shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: false, shouldShowList: false };
+    }
+    return { shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true };
+  },
 });
 
 // Roda uma única vez, mesmo que seja chamada de vários lugares ao mesmo tempo.
@@ -87,6 +93,9 @@ export const registrarDispositivo = async () => {
     const { error } = await supabase.rpc('salvar_push_token', { p_token: token });
     if (error) throw error;
     tokenAtual = token;
+    // Também na tabela dos avisos de vez (sql/push-vez.sql): push com o app fechado
+    const r = await supabase.rpc('salvar_inscricao_push', { p_tipo: 'expo', p_destino: token, p_dados: null });
+    if (r.error) console.warn('Aviso de vez com o app fechado indisponível (rode sql/push-vez.sql):', r.error.message);
   } catch (error) {
     console.warn('Push remoto indisponível neste aparelho:', error);
   }
@@ -95,6 +104,7 @@ export const registrarDispositivo = async () => {
 export const removerDispositivo = async () => {
   if (!tokenAtual) return;
   await supabase.rpc('remover_push_token', { p_token: tokenAtual });
+  await supabase.rpc('remover_inscricao_push', { p_destino: tokenAtual });
   tokenAtual = null;
 };
 
@@ -138,10 +148,14 @@ export const iniciarAvisosVez = (aoAbrir: () => void) => {
 };
 
 export const mostrarAvisoVez = async (a: { id: string; titulo: string; corpo: string }) => {
+  if (vezesMostradas.has(a.id)) return; // o push do servidor já mostrou
+  // Com o app em segundo plano e push remoto ativo, quem avisa é o servidor
+  if (tokenAtual && AppState.currentState !== 'active') return;
+  vezesMostradas.add(a.id);
   await preparar();
   await Notifications.scheduleNotificationAsync({
     identifier: a.id,
-    content: { title: a.titulo, body: a.corpo, data: { tipo: 'vez' } },
+    content: { title: a.titulo, body: a.corpo, data: { tipo: 'vez', chave: a.id } },
     trigger: Platform.OS === 'android' ? { channelId: 'convites' } : null,
   });
 };

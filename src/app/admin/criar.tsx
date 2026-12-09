@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert, Image, Platform } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert, Image, Platform, ActivityIndicator } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { GameService, HotGame } from '../../services/GameService';
 import { Formato, Papel, PAPEIS_PADRAO, VAGAS, maiorTag } from '../../services/tags';
@@ -31,6 +31,8 @@ export default function CriarEditarGame() {
   const [imagemEla, setImagemEla] = useState<string | null>(null);
   const [solicitarCamera, setSolicitarCamera] = useState(false);
   const [solicitarChat, setSolicitarChat] = useState(false);
+  // Formulário só aparece depois de carregar o jogo (edição) ou o rascunho (novo)
+  const [carregandoDados, setCarregandoDados] = useState(true);
   // Brinquedos e lugares que este jogo usa
   const [itensCadastrados, setItensCadastrados] = useState<ItemJogo[]>([]);
   const [itensIds, setItensIds] = useState<string[]>([]);
@@ -117,11 +119,15 @@ export default function CriarEditarGame() {
         }
       }
     };
-    carregarDados();
+    setCarregandoDados(true);
+    carregarDados()
+      .catch(e => console.error('Erro ao carregar o jogo:', e))
+      .finally(() => setCarregandoDados(false));
   }, [id]);
 
   const handleVoltar = async () => {
-    if (!isEdicao) {
+    // Ainda carregando: não grava rascunho vazio por cima do que existe
+    if (!isEdicao && !carregandoDados) {
       const dadosAtuais: Partial<HotGame> = dadosDoFormulario();
       await GameService.salvarRascunho(dadosAtuais);
     }
@@ -278,6 +284,12 @@ export default function CriarEditarGame() {
         <View style={styles.spacer} />
       </View>
 
+      {carregandoDados ? (
+        <View style={styles.carregando}>
+          <ActivityIndicator size="large" color="#e91e63" />
+          <Text style={styles.txtCarregando}>{isEdicao ? 'Carregando o jogo...' : 'Carregando...'}</Text>
+        </View>
+      ) : (
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.label}>Título</Text>
         <TextInput 
@@ -467,6 +479,7 @@ export default function CriarEditarGame() {
           <Text style={styles.textoCancelar}>Cancelar e Limpar Tudo</Text>
         </TouchableOpacity>
       </ScrollView>
+      )}
 
       <ModalImagem uri={imagemAmpliada} onFechar={() => setImagemAmpliada(null)} />
     </View>
@@ -528,6 +541,8 @@ const styles = StyleSheet.create({
   },
   txtBtnUpload: { color: '#e91e63', fontWeight: 'bold', fontSize: 13 },
   txtUploading: { color: '#e91e63', marginTop: 5 },
+  carregando: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  txtCarregando: { color: '#aaa', fontSize: 15 },
   niveis: { flexDirection: 'row', gap: 10, marginBottom: 15 },
   nivelBtn: { 
     flex: 1, 

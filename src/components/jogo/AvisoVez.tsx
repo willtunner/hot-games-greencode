@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { JogoService } from '../../services/JogoService';
@@ -22,8 +22,9 @@ const FRASES_GRUPO = [
 const sortear = (lista: string[]) => lista[Math.floor(Math.random() * lista.length)];
 
 /**
- * Fica no layout raiz e avisa "sua vez de jogar" quando a vez da partida passa para esta pessoa.
- * Não avisa se ela já está olhando a tela do jogo. Tocar/clicar no aviso abre a partida.
+ * Fica no layout raiz e avisa quando é a vez desta pessoa: de escolher o desafio ("sua vez de jogar")
+ * ou de responder o desafio que escolheram para ela. Avisa em qualquer tela, inclusive na do jogo.
+ * Tocar/clicar no aviso abre a partida.
  */
 export function AvisoVez() {
   const router = useRouter();
@@ -31,8 +32,8 @@ export function AvisoVez() {
   const caminho = useRef(pathname);
   caminho.current = pathname;
   const [userId, setUserId] = useState<string | null>(null);
-  // Última situação vista: só avisa quando a vez MUDA para mim
-  const ultimo = useRef<{ salaId: string; minhaVez: boolean } | null>(null);
+  // Partida já lida (na primeira leitura não avisa) e avisos já mostrados
+  const salaVista = useRef<string | null>(null);
   const avisados = useRef(new Set<string>());
 
   useEffect(() => {
@@ -47,36 +48,41 @@ export function AvisoVez() {
   }), [router]);
 
   useEffect(() => {
-    ultimo.current = null;
+    salaVista.current = null;
     if (!userId) return;
     let ativo = true;
-
-    // Está com a partida aberta e visível? Então não precisa de notificação
-    const vendoOJogo = () => {
-      if (caminho.current !== TELA_DO_JOGO) return false;
-      if (Platform.OS === 'web') return typeof document !== 'undefined' && document.visibilityState === 'visible';
-      return AppState.currentState === 'active';
-    };
 
     const verificar = async () => {
       try {
         const { salaId } = await ParticipanteService.obterSala();
-        if (!salaId) { ultimo.current = null; return; }
+        if (!salaId) { salaVista.current = null; return; }
         const jogo = await JogoService.estado(salaId).catch(() => null);
         if (!ativo || !jogo) return;
 
-        const minhaVez = jogo.vez === userId && jogo.fase === 'escolhendo';
-        const anterior = ultimo.current;
-        ultimo.current = { salaId, minhaVez };
-        // Primeira leitura desta partida: só guarda (não avisa ao abrir o app)
-        if (!anterior || anterior.salaId !== salaId) return;
-        if (!minhaVez || anterior.minhaVez) return;
+        // Vez de escolher o desafio
+        const escolher = jogo.vez === userId && jogo.fase === 'escolhendo';
+        // Vez de responder (aceitar ou recusar) o desafio que alguém escolheu
+        const respondem = jogo.respondem?.length ? jogo.respondem : Object.keys(jogo.pontos ?? {}).filter(id => id !== jogo.vez);
+        const responder = jogo.fase === 'respondendo' && jogo.vez !== userId
+          && respondem.includes(userId) && !jogo.aceites?.includes(userId);
 
-        const id = `vez-${salaId}-${jogo.versao}`;
-        if (avisados.current.has(id) || vendoOJogo()) return;
-        avisados.current.add(id);
+        // Mesma chave do servidor (sql/push-vez.sql): o aviso local e o push não aparecem repetidos
+        const chave = escolher ? `vez-${salaId}-e-${jogo.versao}`
+          : responder ? `vez-${salaId}-r-${jogo.vez}-${jogo.escolhida?.id}` : null;
+
+        // Primeira leitura desta partida: só guarda (não avisa ao abrir o app)
+        if (salaVista.current !== salaId) {
+          salaVista.current = salaId;
+          if (chave) avisados.current.add(chave);
+          return;
+        }
+        if (!chave || avisados.current.has(chave)) return;
+        avisados.current.add(chave);
+
         const emGrupo = Object.keys(jogo.pontos ?? {}).length > 2;
-        await mostrarAvisoVez({ id, titulo: 'Sua vez de jogar! 🔥', corpo: sortear(emGrupo ? FRASES_GRUPO : FRASES_PAR) });
+        await mostrarAvisoVez(escolher
+          ? { id: chave, titulo: 'Sua vez de jogar! 🔥', corpo: sortear(emGrupo ? FRASES_GRUPO : FRASES_PAR) }
+          : { id: chave, titulo: 'Tem um desafio para você! 😈', corpo: 'Escolheram um desafio para você. Toque para aceitar ou recusar.' });
       } catch (error) {
         console.warn('Aviso de vez:', error);
       }

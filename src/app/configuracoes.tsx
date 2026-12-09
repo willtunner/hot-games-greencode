@@ -54,6 +54,10 @@ export default function Configuracoes() {
   const [logado, setLogado] = useState(false);
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [situacao, setSituacao] = useState<SituacaoRelacionamento>({ atual: null, enviado: null, recebidos: [] });
+  // Só mostra o bloco do cônjuge depois de saber se está logado e de carregar a situação (evita piscar "solteiro")
+  const [conjugeCarregado, setConjugeCarregado] = useState(false);
+  // A tela inteira espera a primeira carga completa (login, perfil, cônjuge, itens e timers)
+  const [tudoCarregado, setTudoCarregado] = useState(false);
   const [estado, setEstado] = useState<Estado>('casamento');
   const [alvo, setAlvo] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -88,9 +92,11 @@ export default function Configuracoes() {
       const user = await AuthService.obterUsuarioAtual();
       setLogado(!!user);
       setUserId(user?.id ?? null);
+      if (!user) setConjugeCarregado(true);
       if (user) {
         setPerfil(await ProfileService.obterPerfilCompleto(user.id));
         await carregarRelacionamento();
+        setConjugeCarregado(true);
         try {
           const [todos, meus] = await Promise.all([ItemService.listar(), ItemService.meus(user.id)]);
           setItens(todos);
@@ -102,6 +108,8 @@ export default function Configuracoes() {
       }
     } finally {
       setCarregando(false);
+      setConjugeCarregado(true);
+      setTudoCarregado(true);
     }
   }, [carregarRelacionamento]);
 
@@ -195,7 +203,7 @@ export default function Configuracoes() {
   const { width } = useWindowDimensions();
   const estreito = width < 520;
 
-  if (carregando && !perfil && !timer1) {
+  if (!tudoCarregado) {
     return (
       <TelaNeon divisor larguraMaxima={560}>
         <ActivityIndicator size="large" color={ROSA_NEON} />
@@ -236,6 +244,14 @@ export default function Configuracoes() {
   );
 
   const blocoConjuge = () => {
+    if (!conjugeCarregado) {
+      return (
+        <View style={styles.carregandoConjuge}>
+          <ActivityIndicator size="small" color={ROSA_NEON} />
+          <Text style={styles.nick}>Carregando...</Text>
+        </View>
+      );
+    }
     if (!logado) {
       return (
         <>
@@ -456,6 +472,7 @@ const styles = StyleSheet.create({
   nomesCasal: { flex: 1, minWidth: 0 },
   nomesTexto: { color: '#fff', fontSize: 19, fontWeight: 'bold' },
   desvincular: { marginTop: 16 },
+  carregandoConjuge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 22 },
 
   // Timer
   timer: {

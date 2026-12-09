@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet, Alert, Platform, ActivityIndicator, 
 import { useFocusEffect, useRouter } from 'expo-router';
 import { MinhaSala, SalaService } from '../services/SalaService';
 import { ParticipanteService } from '../services/ParticipanteService';
+import { PresenceService } from '../services/PresenceService';
 import { LinearGradient } from 'expo-linear-gradient';
 import { rotuloGenero } from './game/Avatar';
 import { TelaNeon, GradeNeon, AvatarNeon, BotaoPrincipalNeon, CURSOR_WEB, ROSA_NEON, SOMBRA_TITULO } from '../components/neon';
@@ -37,8 +38,10 @@ export default function Games() {
   const carregar = useCallback(async () => {
     try {
       const lista = await SalaService.listar();
+      // Busca quais estão inativas ANTES de mostrar (não aparece "ativa" e depois troca)
+      const semAlguem = await SalaService.comSaida(lista.map(s => s.id));
       setSalas(lista);
-      setInativas(await SalaService.comSaida(lista.map(s => s.id)));
+      setInativas(semAlguem);
       setErro('');
     } catch (error: any) {
       setErro(error.message);
@@ -47,12 +50,21 @@ export default function Games() {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { carregar(); }, [carregar]));
+  // Tempo real enquanto a tela está aberta: recarrega na hora quando alguém sai/exclui uma sala
+  // (aviso direto entre os aparelhos) e, por garantia, a cada 5 segundos
+  useFocusEffect(useCallback(() => {
+    carregar();
+    const pararAviso = PresenceService.aoReceberConvite(carregar);
+    const intervalo = setInterval(carregar, 5000);
+    return () => { pararAviso(); clearInterval(intervalo); };
+  }, [carregar]));
 
   const remover = async (sala: MinhaSala) => {
     setOcupada(sala.id);
     try {
       await (sala.sou_criador ? SalaService.excluir(sala.id) : SalaService.sair(sala.id));
+      // Avisa os outros jogadores na hora: a sala deles muda para "SALA INATIVA" (ou some, se foi excluída)
+      sala.jogadores.forEach(j => j.id && PresenceService.avisarConvite(j.id));
       const atual = await ParticipanteService.obterSala();
       if (atual.salaId === sala.id) await ParticipanteService.limpar();
       setSalas(lista => lista.filter(s => s.id !== sala.id));

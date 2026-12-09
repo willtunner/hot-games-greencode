@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { useRouter, useFocusEffect } from "expo-router";
-import { SafeAreaView, StyleSheet, View, Alert, ScrollView, Platform } from "react-native";
+import { SafeAreaView, StyleSheet, View, Alert, ScrollView, Platform, ActivityIndicator } from "react-native";
 import { escolherDaGaleria } from '../services/imagemGaleria';
 import { BotaoHome } from "../components/home/BotaoHome";
 import { FundoHome } from "../components/home/FundoHome";
@@ -23,6 +23,8 @@ export default function Index() {
   // Cônjuge confirmado e pedidos de cônjuge esperando resposta
   const [conjuge, setConjuge] = useState<Relacionamento | null>(null);
   const [pedidosConjuge, setPedidosConjuge] = useState(0);
+  // Os botões só aparecem depois de saber se está logado e quem é (evita "Entrar" piscando e Admin surgindo depois)
+  const [carregouInicio, setCarregouInicio] = useState(false);
 
   const [uploading, setUploading] = useState(false);
 
@@ -38,6 +40,7 @@ export default function Index() {
   useFocusEffect(
     useCallback(() => {
       const checkLogin = async () => {
+       try {
         const user = await AuthService.obterUsuarioAtual();
         setIsLoggedIn(!!user);
         setUserId(user?.id ?? null);
@@ -52,6 +55,11 @@ export default function Index() {
           setConjuge(null);
           setPedidosConjuge(0);
         }
+       } catch (error) {
+        console.error('Erro ao carregar o início:', error);
+       } finally {
+        setCarregouInicio(true);
+       }
       };
       checkLogin();
       recarregar();
@@ -164,7 +172,10 @@ export default function Index() {
         {/* Corações neon + "Jogo de Casais" */}
         <CabecalhoHome />
 
-        {/* Os 7 botões, na ordem da referência */}
+        {/* Os 7 botões, na ordem da referência (carregando até saber quem está logado) */}
+        {!carregouInicio ? (
+          <ActivityIndicator size="large" color="#FF2E79" style={styles.carregando} />
+        ) : (
         <View style={styles.menu}>
           <BotaoHome titulo="Casal" icone={ICONES_HOME.casal.fonte} proporcaoIcone={ICONES_HOME.casal.proporcao} onPress={handleCasalClick} />
           <BotaoHome
@@ -206,6 +217,7 @@ export default function Index() {
             <BotaoHome titulo="Admin" icone={ICONES_HOME.admin.fonte} proporcaoIcone={ICONES_HOME.admin.proporcao} onPress={() => router.push("/admin")} />
           )}
         </View>
+        )}
       </ScrollView>
 
       {/* Input escondido para escolher a foto na Web */}
@@ -236,4 +248,5 @@ const styles = StyleSheet.create({
   // Logo e botões centralizados na tela (vertical e horizontal), na web e no celular
   conteudo: { flexGrow: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 24, paddingVertical: 24 },
   menu: { width: "100%", maxWidth: 360, alignSelf: "center", gap: 14 },
+  carregando: { marginTop: 40 },
 });
