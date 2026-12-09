@@ -158,7 +158,9 @@ export default function Games() {
             <BotaoPrincipalNeon
               titulo="Mídias"
               iconeImagem={ICONES.midia}
-              proporcaoIconeImagem={1.231}
+              proporcaoIconeImagem={0.729}
+              alturaIconeImagem={28}
+              ajusteIconeImagem={-3}
               variante="secundario"
               raio={12}
               onPress={() => router.push({ pathname: '/midias', params: { salaId: item.id } })}

@@ -74,3 +74,30 @@ export const fecharConvite = async (id: string) => {
   if (!reg) return;
   (await reg.getNotifications({ tag: id })).forEach((n: any) => n.close());
 };
+
+// ---------- Aviso de "sua vez de jogar" ----------
+let aoAbrirVez: (() => void) | null = null;
+
+// Clique na notificação de vez: o app vai para a partida
+export const iniciarAvisosVez = (aoAbrir: () => void) => {
+  aoAbrirVez = aoAbrir;
+  if (!suportado()) return () => { aoAbrirVez = null; };
+  const ouvir = (e: any) => { if (e.data?.tipo === 'vez') aoAbrirVez?.(); };
+  navigator.serviceWorker.addEventListener('message', ouvir);
+  registro();
+  return () => {
+    navigator.serviceWorker.removeEventListener('message', ouvir);
+    aoAbrirVez = null;
+  };
+};
+
+export const mostrarAvisoVez = async (a: { id: string; titulo: string; corpo: string }) => {
+  if (estadoPermissao() !== 'granted') return;
+  const reg = await registro();
+  if (!reg) {
+    const n = new (window as any).Notification(a.titulo, { body: a.corpo, tag: a.id });
+    n.onclick = () => { window.focus(); n.close(); aoAbrirVez?.(); };
+    return;
+  }
+  await reg.showNotification(a.titulo, { body: a.corpo, tag: a.id, data: { tipo: 'vez' } });
+};

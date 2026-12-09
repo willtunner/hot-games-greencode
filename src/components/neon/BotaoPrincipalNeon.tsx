@@ -21,6 +21,10 @@ interface Props {
   iconeImagem?: ImageSourcePropType;
   /** Proporção largura/altura do ícone em imagem (padrão 1) */
   proporcaoIconeImagem?: number;
+  /** Altura do ícone em imagem (padrão: um pouco maior que o texto) */
+  alturaIconeImagem?: number;
+  /** Ajuste vertical fino do ícone em imagem, em px (negativo sobe) */
+  ajusteIconeImagem?: number;
   /** Desenha o ícone da esquerda dentro de um círculo (ex.: ✓ do "Aceitar") */
   iconeCirculado?: boolean;
   /** Símbolo depois do texto (ex.: "▷") */
@@ -41,7 +45,7 @@ const GRADIENTE_SUCESSO = ['#2BD47A', '#16A34A', '#0E8F63'] as const;
  * Mesmos estados da home: mouse por cima/segurando = brilho mais forte, clicando = degradê ativo.
  */
 export function BotaoPrincipalNeon({
-  titulo, onPress, variante = 'cheio', tamanho = 'md', iconeEsquerda, iconeImagem, proporcaoIconeImagem = 1, iconeCirculado, iconeDireita,
+  titulo, onPress, variante = 'cheio', tamanho = 'md', iconeEsquerda, iconeImagem, proporcaoIconeImagem = 1, alturaIconeImagem, ajusteIconeImagem = 0, iconeCirculado, iconeDireita,
   anel, raio, desabilitado, carregando, style,
 }: Props) {
   const bloqueado = !!desabilitado || !!carregando;
@@ -85,7 +89,12 @@ export function BotaoPrincipalNeon({
           {!!iconeImagem && (
             <Image
               source={iconeImagem}
-              style={{ width: (FONTE[tamanho] + 3) * proporcaoIconeImagem, height: FONTE[tamanho] + 3, tintColor: '#fff' }}
+              style={{
+                width: (alturaIconeImagem ?? FONTE[tamanho] + 3) * proporcaoIconeImagem,
+                height: alturaIconeImagem ?? FONTE[tamanho] + 3,
+                tintColor: '#fff',
+                transform: [{ translateY: ajusteIconeImagem }],
+              }}
               resizeMode="contain"
             />
           )}

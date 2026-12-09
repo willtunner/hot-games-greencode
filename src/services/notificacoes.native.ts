@@ -117,3 +117,31 @@ export const mostrarConvite = async (c: { id: string; nome: string }) => {
 export const fecharConvite = async (id: string) => {
   await Notifications.dismissNotificationAsync(id);
 };
+
+// ---------- Aviso de "sua vez de jogar" ----------
+const vezesTratadas = new Set<string>();
+
+// Toque na notificação de vez (inclusive com o app fechado): vai para a partida
+export const iniciarAvisosVez = (aoAbrir: () => void) => {
+  const tratar = (r: Notifications.NotificationResponse | null) => {
+    const content = r?.notification.request.content;
+    if (!r || content?.data?.tipo !== 'vez') return;
+    const chave = r.notification.request.identifier;
+    if (vezesTratadas.has(chave)) return;
+    vezesTratadas.add(chave);
+    aoAbrir();
+  };
+  preparar();
+  const sub = Notifications.addNotificationResponseReceivedListener(tratar);
+  Notifications.getLastNotificationResponseAsync().then(tratar).catch(console.error);
+  return () => sub.remove();
+};
+
+export const mostrarAvisoVez = async (a: { id: string; titulo: string; corpo: string }) => {
+  await preparar();
+  await Notifications.scheduleNotificationAsync({
+    identifier: a.id,
+    content: { title: a.titulo, body: a.corpo, data: { tipo: 'vez' } },
+    trigger: Platform.OS === 'android' ? { channelId: 'convites' } : null,
+  });
+};
