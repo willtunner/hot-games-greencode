@@ -3,6 +3,7 @@ import { Text, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ConvidarAmigoModal } from '../../components/convites/ConvidarAmigoModal';
 import { CartaoParticipante } from '../../components/participantes/CartaoParticipante';
+import { useOrganizarLocais } from '../../components/participantes/OrganizarLocais';
 import { TelaNeon, TituloNeon, GradeNeon, BotaoPrincipalNeon } from '../../components/neon';
 import { useAmizades } from '../../hooks/useAmizades';
 import { ParticipanteService } from '../../services/ParticipanteService';
@@ -158,6 +159,17 @@ export default function ParticipantesCasal() {
   const ehCriador = (i: number, jogador: Partial<Jogador> | null) =>
     !!jogador && (sala ? !!jogador.id && jogador.id === sala.criador_id : !salaId && i === meuCard);
 
+  // Antes de começar, quem criou marca em cada cartão: Local (junto de quem) ou À Distância
+  const localizacao = useOrganizarLocais({
+    salaId: sala?.id ?? null,
+    jogadores: [jogadorDoCard(0), jogadorDoCard(1)],
+    locais: sala?.locais,
+    ativo: !!sala && salaPronta && !sala.iniciada_em,
+    editavel: souCriador,
+    onMudou: carregarSala,
+  });
+  const organizada = localizacao.completa;
+
   const renderCard = (i: number) => {
     const jogador = jogadorDoCard(i);
     const podeConvidar = !salaId && meuCard >= 0 && i === outroCard;
@@ -174,6 +186,7 @@ export default function ParticipantesCasal() {
         aguardando={podeConvidar && conviteAtual ? conviteAtual.amigo.nickname || conviteAtual.amigo.nome : null}
         onCancelar={cancelarConvite}
         criador={ehCriador(i, jogador)}
+        rodape={localizacao.controle(jogador, i)}
       />
     );
   };
@@ -197,13 +210,15 @@ export default function ParticipantesCasal() {
         {renderCard(1)}
       </GradeNeon>
 
+      {!!localizacao.erro && <Text style={[styles.mensagem, { marginTop: 18 }]}>{localizacao.erro}</Text>}
+
       {mostrarContinuar && (
         <BotaoPrincipalNeon
           titulo="Continuar"
           iconeDireita="▷"
           onPress={comecar}
           carregando={ocupado && !!sala}
-          desabilitado={!souCriador || !salaPronta}
+          desabilitado={!souCriador || !salaPronta || !organizada}
           style={styles.continuar}
         />
       )}

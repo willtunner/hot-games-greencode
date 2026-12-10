@@ -13,6 +13,7 @@ export interface Midia {
   nickname: string | null;
   titulo: string;
   papeis: Papel[];
+  elenco?: string[] | null; // quem fez P1, P2... (cartas sorteadas depois de localizacao-desafios.sql)
   pontos: number;
   tipo: 'foto' | 'texto';
   caminho: string | null; // foto: caminho no bucket

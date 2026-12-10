@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert, Image, Platform, ActivityIndicator } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { GameService, HotGame } from '../../services/GameService';
+import { GameService, HotGame, TipoInteracao } from '../../services/GameService';
 import { Formato, Papel, PAPEIS_PADRAO, VAGAS, maiorTag } from '../../services/tags';
 import { escolherDaGaleria } from '../../services/imagemGaleria';
 import { ItemService, ItemJogo } from '../../services/ItemService';
 import { GradeItens } from '../../components/itens/GradeItens';
 import { ModalImagem } from '../../components/ui/ModalImagem';
+import { BotaoAlternarNeon, BotaoPrincipalNeon } from '../../components/neon';
 
 // Para onde vai a imagem enviada: card, pose dele ou pose dela
 type Destino = 'card' | 'ele' | 'ela';
@@ -25,6 +26,9 @@ export default function CriarEditarGame() {
   const [pontos, setPontos] = useState('0');
   const [indicado, setIndicado] = useState<HotGame['indicado']>('ambos');
   const [formato, setFormato] = useState<Formato>('casal');
+  // Local ou À distância (obrigatório). null = ainda não escolhido (carta nova ou marcada "Revisar")
+  const [tipoInteracao, setTipoInteracao] = useState<TipoInteracao | null>(null);
+  const [revisarInteracao, setRevisarInteracao] = useState(false);
   const [papeis, setPapeis] = useState<Papel[]>(PAPEIS_PADRAO);
   const [pontuam, setPontuam] = useState<number[]>([]);
   const [imagemEle, setImagemEle] = useState<string | null>(null);
@@ -66,6 +70,9 @@ export default function CriarEditarGame() {
     pontos: Number(pontos) || 0,
     indicado,
     formato,
+    tipo_interacao: tipoInteracao ?? undefined,
+    // Salvar com o tipo escolhido conclui a revisão
+    interacao_revisar: false,
     papeis: papeis.slice(0, VAGAS[formato]),
     pontuam: pontuam.filter(n => n <= VAGAS[formato]),
     // Fotos de pose só valem para desafios com câmera
@@ -90,6 +97,9 @@ export default function CriarEditarGame() {
           setPontos(String(game.pontos));
           setIndicado(game.indicado || 'ambos');
           setFormato(game.formato || 'casal');
+          // Carta marcada "Revisar": começa sem escolha, para o admin decidir
+          setRevisarInteracao(!!game.interacao_revisar);
+          setTipoInteracao(game.interacao_revisar ? null : game.tipo_interacao ?? null);
           setPapeis(PAPEIS_PADRAO.map((p, i) => game.papeis?.[i] ?? p));
           setPontuam(game.pontuam ?? []);
           setImagemEle(game.imagem_ele ?? null);
@@ -109,6 +119,7 @@ export default function CriarEditarGame() {
           setPontos(String(rascunho.pontos || 0));
           setIndicado(rascunho.indicado || 'ambos');
           setFormato(rascunho.formato || 'casal');
+          setTipoInteracao(rascunho.tipo_interacao === 'local' || rascunho.tipo_interacao === 'distancia' ? rascunho.tipo_interacao : null);
           setPapeis(PAPEIS_PADRAO.map((p, i) => rascunho.papeis?.[i] ?? p));
           setPontuam(rascunho.pontuam ?? []);
           setImagemEle(rascunho.imagem_ele ?? null);
@@ -242,6 +253,13 @@ export default function CriarEditarGame() {
       return;
     }
 
+    if (!tipoInteracao) {
+      const aviso = 'Escolha o tipo de interação: Local ou À distância.';
+      if (Platform.OS === 'web') window.alert(aviso);
+      else Alert.alert("Atenção", aviso);
+      return;
+    }
+
     if (!pontuam.some(n => n <= VAGAS[formato])) {
       const aviso = 'Marque quem ganha os pontos (abaixo da descrição).';
       if (Platform.OS === 'web') window.alert(aviso);
@@ -303,13 +321,13 @@ export default function CriarEditarGame() {
         <Text style={styles.label}>Descrição (toque numa tag para inserir)</Text>
         <View style={styles.niveis}>
           {papeis.slice(0, VAGAS[formato]).map((papel, i) => (
-            <TouchableOpacity
+            <BotaoAlternarNeon
               key={i}
               style={styles.nivelBtn}
               onPress={() => setDescricao(d => `${d}${d && !d.endsWith(' ') ? ' ' : ''}[P${i + 1}] `)}
             >
               <Text style={styles.nivelTxt}>[P{i + 1}] {papel === 'homem' ? 'Ele' : 'Ela'}</Text>
-            </TouchableOpacity>
+            </BotaoAlternarNeon>
           ))}
         </View>
         <TextInput 
@@ -327,9 +345,9 @@ export default function CriarEditarGame() {
           {papeis.slice(0, VAGAS[formato]).map((papel, i) => {
             const marcado = pontuam.includes(i + 1);
             return (
-              <TouchableOpacity
+              <BotaoAlternarNeon
                 key={i}
-                style={[styles.nivelBtn, marcado && styles.nivelAtivo]}
+                ativo={marcado} style={[styles.nivelBtn]}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: marcado }}
                 onPress={() => setPontuam(atual => marcado ? atual.filter(n => n !== i + 1) : [...atual, i + 1].sort())}
@@ -337,14 +355,14 @@ export default function CriarEditarGame() {
                 <Text style={[styles.nivelTxt, marcado && styles.nivelTxtAtivo]}>
                   {marcado ? '☑' : '☐'} P{i + 1} {papel === 'homem' ? 'Ele' : 'Ela'}
                 </Text>
-              </TouchableOpacity>
+              </BotaoAlternarNeon>
             );
           })}
         </View>
 
         <View style={styles.linhaOpcoes}>
-          <TouchableOpacity
-            style={[styles.checkCamera, styles.flex1, solicitarCamera && styles.nivelAtivo]}
+          <BotaoAlternarNeon
+            ativo={solicitarCamera} style={[styles.checkCamera, styles.flex1]}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: solicitarCamera }}
             onPress={() => setSolicitarCamera(v => !v)}
@@ -352,9 +370,9 @@ export default function CriarEditarGame() {
             <Text style={[styles.nivelTxt, solicitarCamera && styles.nivelTxtAtivo]}>
               {solicitarCamera ? '☑' : '☐'} 📷 Ativar Câmera
             </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.checkCamera, styles.flex1, solicitarChat && styles.nivelAtivo]}
+          </BotaoAlternarNeon>
+          <BotaoAlternarNeon
+            ativo={solicitarChat} style={[styles.checkCamera, styles.flex1]}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: solicitarChat }}
             onPress={() => setSolicitarChat(v => !v)}
@@ -362,7 +380,7 @@ export default function CriarEditarGame() {
             <Text style={[styles.nivelTxt, solicitarChat && styles.nivelTxtAtivo]}>
               {solicitarChat ? '☑' : '☐'} 💬 Ativar Chat
             </Text>
-          </TouchableOpacity>
+          </BotaoAlternarNeon>
         </View>
         <Text style={styles.dica}>
           Câmera: quem precisa aceitar tira uma foto (com a foto de exemplo no canto) e envia. Chat: quem precisa aceitar escreve uma mensagem para o parceiro ler. Com os dois marcados, primeiro a mensagem e depois a foto.
@@ -410,53 +428,83 @@ export default function CriarEditarGame() {
         <Text style={styles.label}>Nível</Text>
         <View style={styles.niveis}>
           {(['leve', 'moderado', 'picante'] as const).map(n => (
-            <TouchableOpacity 
+            <BotaoAlternarNeon 
               key={n} 
-              style={[styles.nivelBtn, nivel === n && styles.nivelAtivo]} 
+              ativo={nivel === n} style={[styles.nivelBtn]} 
               onPress={() => setNivel(n)}
             >
               <Text style={[styles.nivelTxt, nivel === n && styles.nivelTxtAtivo]}>{n.toUpperCase()}</Text>
-            </TouchableOpacity>
+            </BotaoAlternarNeon>
           ))}
         </View>
 
         <Text style={styles.label}>Indicado</Text>
         <View style={styles.niveis}>
           {(['homem', 'mulher', 'ambos'] as const).map(op => (
-            <TouchableOpacity
+            <BotaoAlternarNeon
               key={op}
-              style={[styles.nivelBtn, indicado === op && styles.nivelAtivo]}
+              ativo={indicado === op} style={[styles.nivelBtn]}
               onPress={() => setIndicado(op)}
             >
-              <Text style={[styles.nivelTxt, indicado === op && styles.nivelTxtAtivo]}>{op.toUpperCase()}</Text>
-            </TouchableOpacity>
+              <Text style={[styles.nivelTxt, indicado === op && styles.nivelTxtAtivo]}>{op === 'ambos' ? 'CASAL' : op.toUpperCase()}</Text>
+            </BotaoAlternarNeon>
           ))}
         </View>
+        <Text style={styles.dica}>
+          {indicado === 'ambos'
+            ? 'Casal: o desafio é para um casal fazer junto (os dois aceitam e pontuam). Cartas de Trisal/Casais são para todos.'
+            : `Para ${indicado === 'homem' ? 'um homem' : 'uma mulher'}: aparece "Indicado para <nome>"; só essa pessoa aceita e pontua.`}
+        </Text>
 
         <View style={styles.niveis}>
           {(['casal', 'trisal', 'casais'] as const).map(op => (
-            <TouchableOpacity
+            <BotaoAlternarNeon
               key={op}
-              style={[styles.nivelBtn, formato === op && styles.nivelAtivo]}
+              ativo={formato === op} style={[styles.nivelBtn]}
               onPress={() => setFormato(op)}
             >
               <Text style={[styles.nivelTxt, formato === op && styles.nivelTxtAtivo]}>{op.toUpperCase()}</Text>
-            </TouchableOpacity>
+            </BotaoAlternarNeon>
           ))}
         </View>
+
+        <Text style={styles.label}>Tipo de interação</Text>
+        <View style={styles.niveis}>
+          {([['local', 'LOCAL'], ['distancia', 'À DISTÂNCIA']] as const).map(([op, rotulo]) => (
+            <BotaoAlternarNeon
+              key={op}
+              ativo={tipoInteracao === op} style={[styles.nivelBtn]}
+              onPress={() => setTipoInteracao(op)}
+            >
+              <Text style={[styles.nivelTxt, tipoInteracao === op && styles.nivelTxtAtivo]}>{rotulo}</Text>
+            </BotaoAlternarNeon>
+          ))}
+        </View>
+        {revisarInteracao && !tipoInteracao && (
+          <Text style={[styles.dica, styles.dicaRevisar]}>
+            ⚠ Revisar: este desafio estava sem classificação e foi marcado como Local por segurança. Escolha o tipo correto e salve.
+          </Text>
+        )}
+        <Text style={styles.dica}>
+          {tipoInteracao === 'local'
+            ? 'Local: todos os envolvidos ([P1]..[P4]) precisam estar no mesmo lugar físico.'
+            : tipoInteracao === 'distancia'
+              ? 'À distância: sem exigência de estar junto. Vale para uma pessoa só, pessoas juntas ou em lugares diferentes.'
+              : 'Escolha se o desafio exige estar junto (Local) ou não (À distância). Câmera e chat são opções à parte.'}
+        </Text>
 
         <Text style={styles.label}>Quem é cada participante</Text>
         {papeis.slice(0, VAGAS[formato]).map((papel, i) => (
           <View key={i} style={styles.niveis}>
             <Text style={styles.tag}>[P{i + 1}]</Text>
             {(['homem', 'mulher'] as const).map(op => (
-              <TouchableOpacity
+              <BotaoAlternarNeon
                 key={op}
-                style={[styles.nivelBtn, papel === op && styles.nivelAtivo]}
+                ativo={papel === op} style={[styles.nivelBtn]}
                 onPress={() => setPapeis(atual => atual.map((p, j) => (j === i ? op : p)))}
               >
                 <Text style={[styles.nivelTxt, papel === op && styles.nivelTxtAtivo]}>{op === 'homem' ? 'ELE' : 'ELA'}</Text>
-              </TouchableOpacity>
+              </BotaoAlternarNeon>
             ))}
           </View>
         ))}
@@ -471,9 +519,14 @@ export default function CriarEditarGame() {
           placeholderTextColor="#999" 
         />
 
-        <TouchableOpacity style={styles.botaoSalvar} onPress={salvar} disabled={!!uploading}>
-          <Text style={styles.textoSalvar}>{uploading ? 'Aguarde o upload...' : 'Salvar Jogo'}</Text>
-        </TouchableOpacity>
+        <BotaoPrincipalNeon
+          titulo={uploading ? 'Aguarde o upload...' : 'Salvar Jogo'}
+          onPress={salvar}
+          desabilitado={!!uploading}
+          tamanho="lg"
+          raio={14}
+          style={styles.botaoSalvar}
+        />
 
         <TouchableOpacity style={styles.botaoCancelar} onPress={handleCancelar} disabled={!!uploading}>
           <Text style={styles.textoCancelar}>Cancelar e Limpar Tudo</Text>
@@ -544,40 +597,16 @@ const styles = StyleSheet.create({
   carregando: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   txtCarregando: { color: '#aaa', fontSize: 15 },
   niveis: { flexDirection: 'row', gap: 10, marginBottom: 15 },
-  nivelBtn: { 
-    flex: 1, 
-    backgroundColor: '#1E1E1E', 
-    padding: 12, 
-    borderRadius: 8, 
-    alignItems: 'center', 
-    borderWidth: 1, 
-    borderColor: '#333' 
-  },
-  nivelAtivo: { backgroundColor: '#e91e63', borderColor: '#e91e63' },
-  nivelTxt: { color: '#aaa', fontWeight: 'bold', fontSize: 12.5 },
+  nivelBtn: { flex: 1, minHeight: 40, paddingVertical: 10, paddingHorizontal: 8 },
+  nivelTxt: { color: '#C9BCC2', fontWeight: 'bold', fontSize: 12.5 },
   nivelTxtAtivo: { color: '#fff' },
   tag: { color: '#fff', fontWeight: 'bold', width: 40, alignSelf: 'center' },
   dica: { color: '#888', fontSize: 12, marginBottom: 12 },
+  dicaRevisar: { color: '#FFB800', fontWeight: 'bold' },
   linhaOpcoes: { flexDirection: 'row', gap: 10 },
   flex1: { flex: 1 },
-  checkCamera: {
-    backgroundColor: '#1E1E1E',
-    padding: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#333',
-    marginTop: 5,
-    marginBottom: 6,
-  },
-  botaoSalvar: { 
-    backgroundColor: '#e91e63', 
-    padding: 18, 
-    borderRadius: 12, 
-    alignItems: 'center', 
-    marginTop: 20 
-  },
-  textoSalvar: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  checkCamera: { minHeight: 40, paddingVertical: 10, paddingHorizontal: 8, marginTop: 5, marginBottom: 6 },
+  botaoSalvar: { marginTop: 20 },
   botaoCancelar: { padding: 18, alignItems: 'center', marginTop: 10, marginBottom: 40 },
   textoCancelar: { color: '#aaa', fontSize: 14, textDecorationLine: 'underline' },
 });

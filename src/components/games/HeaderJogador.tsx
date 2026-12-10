@@ -1,7 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { rotuloGenero } from '../../app/game/Avatar';
-import { AMARELO_NEON, AvatarNeon, CartaoNeon, GRADIENTE_ATIVO } from '../neon';
+import { AvatarNeon, CartaoNeon, GRADIENTE_ATIVO } from '../neon';
+import { corDoJogador } from './corJogador';
+import { LinhaLocal, type Localizacao } from './LinhaLocal';
 
 interface Props {
   nome?: string;
@@ -9,17 +11,20 @@ interface Props {
   genero?: string;
   avatarUrl?: string;
   pontos: number;
-  /** Dono da partida: cartão amarelo (padrão: sim) */
+  /** Quem criou a partida: cartão amarelo; senão azul (homem) ou rosa (mulher) */
   dono?: boolean;
   /** Mostra "(você)" ao lado do nome */
   souEu?: boolean;
+  /** Junto de quem está ou se está à distância */
+  local?: Localizacao | null;
 }
 
-/** Cartão de cima do jogo: o dono da partida em amarelo, com os pontos em destaque. */
-export function HeaderJogador({ nome, idade, genero, avatarUrl, pontos, dono = true, souEu }: Props) {
+/** Cartão de cima do jogo: o meu perfil, com os meus pontos em destaque. */
+export function HeaderJogador({ nome, idade, genero, avatarUrl, pontos, dono = true, souEu, local }: Props) {
+  const cor = corDoJogador(dono, genero);
   return (
-    <CartaoNeon dourado={dono} style={styles.header}>
-      <AvatarNeon uri={avatarUrl} genero={genero} tamanho={62} corAnel={dono ? AMARELO_NEON : undefined} />
+    <CartaoNeon dourado={dono} brilho={cor} style={styles.header}>
+      <AvatarNeon uri={avatarUrl} genero={genero} tamanho={62} corAnel={cor} />
       <View style={styles.info}>
         <Text style={styles.nome} numberOfLines={1}>
           {nome || 'Você'}{souEu && <Text style={styles.voce}>  (você)</Text>}
@@ -27,6 +32,7 @@ export function HeaderJogador({ nome, idade, genero, avatarUrl, pontos, dono = t
         <Text style={styles.detalhe}>
           {[idade ? `${idade} anos` : '', rotuloGenero(genero)].filter(Boolean).join(' • ')}
         </Text>
+        <LinhaLocal local={local} />
       </View>
       <View style={styles.placar}>
         <LinearGradient colors={GRADIENTE_ATIVO} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 14 }]} />

@@ -3,6 +3,7 @@ import { Text, StyleSheet, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ConvidarAmigoModal } from '../components/convites/ConvidarAmigoModal';
 import { CartaoParticipante } from '../components/participantes/CartaoParticipante';
+import { useOrganizarLocais } from '../components/participantes/OrganizarLocais';
 import { TelaNeon, TituloNeon, GradeNeon, BotaoPrincipalNeon } from '../components/neon';
 import { useAmizades } from '../hooks/useAmizades';
 import { AuthService } from '../services/AuthService';
@@ -18,7 +19,8 @@ type Vaga = 'homem' | 'mulher' | 'livre';
 // Vagas de cada formato: casais = 2 homens e 2 mulheres; trisal (sem formação) = 3 vagas livres
 const FORMATOS: Record<TipoGrupo, { titulo: string; regra: string; vagas: Vaga[] }> = {
   trisal: { titulo: 'Trisal', regra: 'São 3 pessoas.', vagas: ['livre', 'livre', 'livre'] },
-  casais: { titulo: 'Casais', regra: 'São 2 homens e 2 mulheres.', vagas: ['homem', 'homem', 'mulher', 'mulher'] },
+  // Casais: cartões 1+2 = Casal 1 e 3+4 = Casal 2
+  casais: { titulo: 'Casais', regra: 'São 2 casais.', vagas: ['homem', 'mulher', 'homem', 'mulher'] },
 };
 
 const cabe = (vaga: Vaga, genero?: string | null) => vaga === 'livre' || vaga === genero?.toLowerCase();
@@ -96,10 +98,16 @@ export default function Grupo() {
   // Distribui quem está na sala (e os convites) pelas vagas que combinam com o gênero
   const jogadores: (Partial<Jogador> | null)[] = vagas.map(() => null);
   const naSala: Partial<Jogador>[] = dados
-    ? dados.sala.dados_jogadores
+    ? [...dados.sala.dados_jogadores]
     : !salaId && perfil && possoEntrar
       ? [{ id: perfil.id, nickname: perfil.nickname || perfil.nome, idade: perfil.idade, genero: meuGenero, orientacao: perfil.orientacao?.toLowerCase(), avatar_url: perfil.avatar_url }]
       : [];
+  // Casais com pares salvos: cada casal fica nos seus dois cartões
+  const pares = dados?.sala.pares;
+  if (tipo === 'casais' && pares?.length === 2) {
+    const ordem = pares.flat();
+    naSala.sort((a, b) => (ordem.indexOf(a.id!) + 99 * Number(!ordem.includes(a.id!))) - (ordem.indexOf(b.id!) + 99 * Number(!ordem.includes(b.id!))));
+  }
   naSala.forEach(j => {
     const i = vagas.findIndex((v, n) => cabe(v, j.genero) && !jogadores[n]);
     if (i >= 0) jogadores[i] = j;
@@ -113,6 +121,18 @@ export default function Grupo() {
   const souCriador = !!dados && dados.sala.criador_id === perfil?.id;
   const possoConvidar = salaId ? souCriador : possoEntrar;
   const completa = jogadores.every(Boolean);
+  // Antes de começar, quem criou marca em cada cartão: Local (junto de quem) ou À Distância.
+  // Em Casais, os pares são os cartões 1+2 e 3+4.
+  const localizacao = useOrganizarLocais({
+    salaId: dados?.sala.id ?? null,
+    jogadores,
+    locais: dados?.sala.locais,
+    ativo: !!dados && completa && !dados.sala.iniciada_em,
+    casais: tipo === 'casais',
+    editavel: souCriador,
+    onMudou: carregar,
+  });
+  const organizada = localizacao.completa;
 
   const disponiveis = vagaAberta === null ? [] : amigos
     .map(a => a.outro)
@@ -203,10 +223,24 @@ export default function Grupo() {
               aviso={recusou ? `${convite!.nickname} recusou o convite.` : null}
               compacto={compacto}
               criador={!!jogador && (dados ? jogador.id === dados.sala.criador_id : jogador.id === perfil?.id)}
+              rodape={localizacao.controle(jogador, i)}
             />
           );
         })}
       </GradeNeon>
+
+      {tipo === 'casais' && souCriador && completa && !dados?.sala.iniciada_em && (
+        <BotaoPrincipalNeon
+          titulo="Trocar casais"
+          iconeEsquerda="⇄"
+          variante="secundario"
+          tamanho="sm"
+          onPress={localizacao.trocarCasais}
+          desabilitado={localizacao.salvando}
+          style={styles.trocar}
+        />
+      )}
+      {!!localizacao.erro && <Text style={[styles.mensagem, { marginTop: 18 }]}>{localizacao.erro}</Text>}
 
       {mostrarContinuar && (
         <BotaoPrincipalNeon
@@ -214,7 +248,7 @@ export default function Grupo() {
           iconeDireita="▷"
           onPress={comecar}
           carregando={ocupado && souCriador && completa}
-          desabilitado={!souCriador || !completa || ocupado}
+          desabilitado={!souCriador || !completa || !organizada || ocupado}
           style={styles.continuar}
         />
       )}
@@ -236,5 +270,6 @@ export default function Grupo() {
 const styles = StyleSheet.create({
   mensagem: { color: '#FFB800', textAlign: 'center', marginBottom: 18, fontSize: 15 },
   continuar: { alignSelf: 'center', minWidth: 170, marginTop: 40 },
+  trocar: { alignSelf: 'center', marginTop: 28 },
   aguardando: { color: '#B9A9B1', textAlign: 'center', marginTop: 32, fontSize: 15 },
 });

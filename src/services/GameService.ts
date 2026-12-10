@@ -4,6 +4,8 @@ import type { Formato, Papel } from './tags';
 
 const DRAFT_KEY = '@hot_games_draft';
 
+export type TipoInteracao = 'local' | 'distancia';
+
 export interface HotGame {
   id?: string;
   titulo: string;
@@ -23,6 +25,14 @@ export interface HotGame {
   solicitar_camera?: boolean; // quem responde precisa tirar uma foto
   solicitar_chat?: boolean; // quem responde precisa escrever uma mensagem para o parceiro
   itens_ids?: string[]; // brinquedos e lugares que o jogo usa (tabela itens_jogo)
+  /** local = todos os envolvidos ([P1]..[P4]) no mesmo lugar; distancia = sem exigência de proximidade */
+  tipo_interacao?: TipoInteracao;
+  /** Classificação definida automaticamente na migração: o admin precisa conferir */
+  interacao_revisar?: boolean;
+  /** Só nas cartas sorteadas: id de quem faz P1, P2... nesta partida */
+  elenco?: string[] | null;
+  /** Só nas cartas sorteadas: para quem é o desafio (uma pessoa, um casal ou todos) */
+  alvo?: { tipo: 'pessoa' | 'casal' | 'grupo'; ids: string[] } | null;
   created_at?: string;
 }
 

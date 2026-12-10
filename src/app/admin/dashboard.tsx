@@ -17,6 +17,10 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { GameService, HotGame } from '../../services/GameService';
 import { useItensJogo } from '../../hooks/useItensJogo';
 import { ItemIcone } from '../../components/itens/ItemIcone';
+
+// Tipo de interação no rodapé do cartão: casa = local, globo = à distância
+const ICONE_LOCAL = require('../../../assets/icons/app/local.png');
+const ICONE_DISTANCIA = require('../../../assets/icons/app/distancia.png');
 import {
   TelaNeon, GradeNeon, BotaoPrincipalNeon, BuscaNeon, ChipsNeon, CURSOR_WEB, ROSA_NEON,
 } from '../../components/neon';
@@ -207,11 +211,22 @@ export default function AdminDashboard() {
         <Text style={styles.cardMeta}>
           Nível: {item.nivel}<Text style={styles.separador}> | </Text>
           {item.pontos} pts<Text style={styles.separador}> | </Text>
-          Indicado: {item.indicado || 'ambos'}<Text style={styles.separador}> | </Text>
-          {item.formato || 'casal'}
+          Indicado: {!item.indicado || item.indicado === 'ambos' ? 'casal' : item.indicado}<Text style={styles.separador}> | </Text>
+          {item.formato || 'casal'}<Text style={styles.separador}> | </Text>
+          {/* Classificação automática ainda não conferida: sem tipo, só o aviso */}
+          {item.interacao_revisar
+            ? <Text style={styles.revisar}>⚠ Revisar</Text>
+            : item.tipo_interacao === 'distancia' ? 'À distância' : 'Local'}
         </Text>
 
         <View style={styles.acoes}>
+          <View style={styles.tipoInteracao}>
+            {item.interacao_revisar ? null : item.tipo_interacao === 'distancia' ? (
+              <Image source={ICONE_DISTANCIA} style={styles.iconeTipo} accessibilityLabel="Desafio à distância" />
+            ) : (
+              <Image source={ICONE_LOCAL} style={styles.iconeTipo} accessibilityLabel="Desafio local" />
+            )}
+          </View>
           <BotaoPrincipalNeon
             titulo="Editar"
             variante="contorno"
@@ -413,7 +428,10 @@ const styles = StyleSheet.create({
   cardDesc: { color: '#C8B8C0', fontSize: 15, lineHeight: 22 },
   cardMeta: { color: ROSA_TEXTO, fontSize: 15, marginTop: 10 },
   separador: { color: '#7E7077' },
-  acoes: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 'auto', paddingTop: 16 },
+  revisar: { color: '#FFB800', fontWeight: 'bold' },
+  acoes: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 12, marginTop: 'auto', paddingTop: 16 },
+  tipoInteracao: { flexDirection: 'row', alignItems: 'center', gap: 6, marginRight: 'auto' },
+  iconeTipo: { width: 34, height: 34 },
 
   // Engrenagem do topo
   engrenagem: {

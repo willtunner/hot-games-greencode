@@ -38,6 +38,8 @@ interface Props {
   compacto?: boolean;
   /** Quem criou a partida: cartão amarelo com o selo "Criador da partida" */
   criador?: boolean;
+  /** Conteúdo extra no fim do cartão (ex.: localização: Local / À Distância) */
+  rodape?: React.ReactNode;
 }
 
 // Símbolos ♂/♀ em forma de texto (o ︎ evita virar emoji colorido no celular)
@@ -45,7 +47,7 @@ const SIMBOLO = { homem: '♂︎', mulher: '♀︎' };
 
 /** Cartão de participante no visual neon: dados do jogador ou a vaga para convidar alguém. */
 export function CartaoParticipante({
-  numero, genero, jogador, carregando, onAdicionar, podeAdicionar, aguardando, onCancelar, mostrarBotao, aviso, compacto, criador,
+  numero, genero, jogador, carregando, onAdicionar, podeAdicionar, aguardando, onCancelar, mostrarBotao, aviso, compacto, criador, rodape,
 }: Props) {
   const c = compacto;
   const rotuloGenero = genero === 'homem' ? 'Homem' : genero === 'mulher' ? 'Mulher' : 'Livre';
@@ -79,6 +81,7 @@ export function CartaoParticipante({
 
         <Text style={styles.rotuloOrientacao}>Orientação Sexual</Text>
         <OpcoesPilula opcoes={OPCOES_ORIENTACAO} valor={jogador.orientacao?.toLowerCase() || ''} somenteLeitura compacto={c} />
+        {rodape}
       </CartaoNeon>
     );
   }

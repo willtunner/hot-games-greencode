@@ -15,7 +15,7 @@ export interface EstadoJogo {
   pontuam?: string[]; // quem ganha os pontos
   envolvidos?: string[]; // quem aparece no texto da carta
   pontos: Record<string, number>;
-  ultima: { jogador: string; aceitou: boolean; pontos: number; titulo: string; papeis?: Papel[]; pontuaram?: string[] } | null;
+  ultima: { jogador: string; aceitou: boolean; pontos: number; titulo: string; papeis?: Papel[]; elenco?: string[]; pontuaram?: string[] } | null;
 }
 
 const rpc = async (funcao: string, args: Record<string, unknown>): Promise<any> => {

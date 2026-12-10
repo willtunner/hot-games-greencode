@@ -10,6 +10,8 @@ Gerar apk local, dentro da pasta android
 npx expo prebuild --clean
 npx expo prebuild --platform android
 
+npx expo start --tunnel
+
 executa debug por cabo no apk do android
 C:\Users\willi\AppData\Local\Android\Sdk\platform-tools\adb.exe logcat *:E
 

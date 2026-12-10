@@ -21,6 +21,8 @@ export default function HotGame() {
   const [salaId, setSalaId] = useState<string | null>(null);
   // Dono da partida (quem criou a sala): aparece em cima, em amarelo
   const [donoId, setDonoId] = useState<string | null>(null);
+  // Local de cada jogador (mesmo número = mesmo lugar), definido antes de começar
+  const [locais, setLocais] = useState<Record<string, number> | null>(null);
   const [meuId, setMeuId] = useState<string | null>(null);
   const [jogadores, setJogadores] = useState<Jogador[]>([]);
   const [meuPerfil, setMeuPerfil] = useState<Perfil | null>(null);
@@ -89,6 +91,7 @@ export default function HotGame() {
     try {
       const sala = await JogoService.sala(salaId);
       setJogadores(sala.dados_jogadores);
+      setLocais(sala.locais ?? null);
       if (sala.criador_id) setDonoId(sala.criador_id);
       if (sala.vencedor === null) {
         viuDado.current = true; // ainda na fase do dado
@@ -302,7 +305,7 @@ export default function HotGame() {
     return (
       <View style={styles.pilulaResultado}>
         <Text style={styles.resultado}>
-          {u.aceitou ? `${quem}: +${u.pontos} pts em ` : `${quem} recusou `}“{preencherTags(u.titulo, jogadores, u.papeis)}”
+          {u.aceitou ? `${quem}: +${u.pontos} pts em ` : `${quem} recusou `}“{preencherTags(u.titulo, jogadores, u.papeis, u.elenco)}”
         </Text>
       </View>
     );
@@ -351,7 +354,7 @@ export default function HotGame() {
           {ehTexto ? `💬 ${m.nickname || 'Alguém'} te mandou a mensagem do desafio` : `📷 ${m.nickname || 'Alguém'} completou o desafio`}
         </Text>
         <Text style={styles.subtitulo}>
-          “{preencherTags(m.titulo, jogadores, m.papeis)}” · {m.pontos} pontos
+          “{preencherTags(m.titulo, jogadores, m.papeis, m.elenco)}” · {m.pontos} pontos
         </Text>
         <BotaoPrincipalNeon titulo={ehTexto ? 'Ler mensagem' : 'Ver desafio'} raio={12} onPress={() => setFotoAberta(m)} style={{ alignSelf: 'stretch' }} />
         {fotosNovas.length > 1 && <Text style={styles.placar}>+{fotosNovas.length - 1} depois desta</Text>}
@@ -374,7 +377,7 @@ export default function HotGame() {
           <Text style={styles.subtitulo}>Escolha um desafio para {alvo}</Text>
           <View style={styles.cartas}>
             {jogo.opcoes.map(carta => (
-              <CartaDesafio key={carta.id} carta={carta} jogadores={jogadores}>
+              <CartaDesafio key={carta.id} carta={carta} jogadores={jogadores} meuId={meuId}>
                 <BotaoPrincipalNeon titulo="Escolher" raio={12} onPress={() => escolher(carta.id!)} desabilitado={ocupado} style={styles.botaoCarta} />
               </CartaDesafio>
             ))}
@@ -413,7 +416,7 @@ export default function HotGame() {
           </Text>
         </View>
         <View style={styles.cartas}>
-          <CartaDesafio carta={jogo.escolhida} jogadores={jogadores}>
+          <CartaDesafio carta={jogo.escolhida} jogadores={jogadores} meuId={meuId}>
             {devoResponder && (
               <View style={styles.respostas}>
                 <BotaoPrincipalNeon titulo="Rejeitar" variante="contorno" raio={12} onPress={() => responder(false)} desabilitado={ocupado} style={styles.flex} />
@@ -443,11 +446,21 @@ export default function HotGame() {
   const primeiraRodada = jogo && !jogo.ultima;
   const quemComecou = minhaVez ? 'Você começou!' : `${nomeVez} começou!`;
 
-  // Dono da partida em cima (amarelo); os demais, inclusive eu se não for o dono, embaixo
-  const dono = jogadores.find(j => j.id === donoId) ?? eu ?? jogadores[0];
+  // Em cima, o meu perfil e os meus pontos; embaixo, os demais.
+  // Borda: amarela para quem criou a partida, azul para homem, rosa para mulher.
+  const topo = eu ?? jogadores.find(j => j.id === donoId) ?? jogadores[0];
   const perfilDe = (id?: string) => (id && id === meuId ? meuPerfil : id ? perfis[id] : null) ?? null;
-  const perfilDono = perfilDe(dono?.id);
-  const demais = jogadores.filter(j => j.id !== dono?.id).map(j => ({
+  const perfilTopo = perfilDe(topo?.id);
+  // "Junto de: ..." ou "À distância" em cada cartão
+  const localDe = (id?: string) => {
+    if (!locais || !id || !locais[id]) return null;
+    const junto = jogadores.filter(o => o.id && o.id !== id && locais[o.id] === locais[id]);
+    return {
+      junto: junto.map(o => (o.id === meuId ? 'Você' : perfilDe(o.id)?.nome || o.nickname)),
+      todos: jogadores.length > 2 && junto.length === jogadores.length - 1,
+    };
+  };
+  const demais = jogadores.filter(j => j.id !== topo?.id).map(j => ({
     id: j.id ?? j.nickname,
     nome: perfilDe(j.id)?.nome || j.nickname,
     genero: j.genero,
@@ -455,17 +468,21 @@ export default function HotGame() {
     avatarUrl: perfilDe(j.id)?.avatar_url || j.avatar_url,
     pontos: jogo?.pontos[j.id ?? ''] ?? 0,
     souEu: j.id === meuId,
+    dono: !!donoId && j.id === donoId,
+    local: localDe(j.id),
   }));
 
   return (
     <TelaNeon divisor acaoTopo={engrenagem} larguraMaxima={640} centralizar={false}>
       <View>
         <HeaderJogador
-          nome={perfilDono?.nome || dono?.nickname}
-          idade={perfilDono?.idade ?? dono?.idade}
-          genero={perfilDono?.genero ?? dono?.genero}
-          avatarUrl={perfilDono?.avatar_url || dono?.avatar_url}
-          pontos={jogo?.pontos[dono?.id ?? ''] ?? 0}
+          nome={perfilTopo?.nome || topo?.nickname}
+          idade={perfilTopo?.idade ?? topo?.idade}
+          genero={perfilTopo?.genero ?? topo?.genero}
+          avatarUrl={perfilTopo?.avatar_url || topo?.avatar_url}
+          pontos={jogo?.pontos[topo?.id ?? ''] ?? 0}
+          dono={!!donoId && topo?.id === donoId}
+          local={localDe(topo?.id)}
         />
         <CardParceiro parceiros={demais} />
 
@@ -485,7 +502,7 @@ export default function HotGame() {
       />
       <ChatDesafio
         visivel={chatAberto}
-        titulo={jogo?.escolhida ? preencherTags(jogo.escolhida.titulo, jogadores, jogo.escolhida.papeis) : ''}
+        titulo={jogo?.escolhida ? preencherTags(jogo.escolhida.titulo, jogadores, jogo.escolhida.papeis, jogo.escolhida.elenco) : ''}
         para={outros.length === 1 ? (outros[0].nickname || 'seu par') : 'o grupo'}
         depoisFoto={desafioPedeFoto}
         onFechar={() => setChatAberto(false)}
@@ -499,7 +516,7 @@ export default function HotGame() {
           {fotoAberta && (
             <>
               <Text style={styles.fotoTitulo}>
-                {fotoAberta.nickname || 'Alguém'} · “{preencherTags(fotoAberta.titulo, jogadores, fotoAberta.papeis)}”
+                {fotoAberta.nickname || 'Alguém'} · “{preencherTags(fotoAberta.titulo, jogadores, fotoAberta.papeis, fotoAberta.elenco)}”
               </Text>
               {fotoAberta.tipo === 'texto' ? (
                 <ScrollView style={styles.mensagemCaixa} contentContainerStyle={styles.mensagemConteudo}>

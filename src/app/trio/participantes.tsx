@@ -3,6 +3,7 @@ import { Text, StyleSheet, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ConvidarAmigoModal } from '../../components/convites/ConvidarAmigoModal';
 import { CartaoParticipante } from '../../components/participantes/CartaoParticipante';
+import { useOrganizarLocais } from '../../components/participantes/OrganizarLocais';
 import { TelaNeon, TituloNeon, GradeNeon, BotaoPrincipalNeon } from '../../components/neon';
 import { useAmizades } from '../../hooks/useAmizades';
 import { AuthService } from '../../services/AuthService';
@@ -98,6 +99,16 @@ export default function ParticipantesTrio() {
   const souCriador = !!dados && dados.sala.criador_id === perfil?.id;
   const possoConvidar = salaId ? souCriador : minhaVaga >= 0;
   const completa = jogadores.every(Boolean);
+  // Antes de começar, quem criou marca em cada cartão: Local (junto de quem) ou À Distância
+  const localizacao = useOrganizarLocais({
+    salaId: dados?.sala.id ?? null,
+    jogadores,
+    locais: dados?.sala.locais,
+    ativo: !!dados && completa && !dados.sala.iniciada_em,
+    editavel: souCriador,
+    onMudou: carregarSala,
+  });
+  const organizada = localizacao.completa;
 
   const disponiveis = vagaAberta === null ? [] : amigos
     .map(a => a.outro)
@@ -177,10 +188,13 @@ export default function ParticipantesTrio() {
               aviso={!jogador && convite && !pendente ? `${convite.nickname} recusou o convite.` : null}
               compacto={tresColunas}
               criador={!!jogador && (dados ? jogador.id === dados.sala.criador_id : jogador.id === perfil?.id)}
+              rodape={localizacao.controle(jogador, i)}
             />
           );
         })}
       </GradeNeon>
+
+      {!!localizacao.erro && <Text style={[styles.mensagem, { marginTop: 18 }]}>{localizacao.erro}</Text>}
 
       {mostrarContinuar && (
         <BotaoPrincipalNeon
@@ -188,7 +202,7 @@ export default function ParticipantesTrio() {
           iconeDireita="▷"
           onPress={comecar}
           carregando={ocupado && souCriador && completa}
-          desabilitado={!souCriador || !completa || ocupado}
+          desabilitado={!souCriador || !completa || !organizada || ocupado}
           style={styles.continuar}
         />
       )}

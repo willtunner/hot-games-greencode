@@ -6,9 +6,18 @@ import { nomesQuePontuam, preencherTags } from '../../services/tags';
 import { useItensJogo } from '../../hooks/useItensJogo';
 import { ItemIcone } from '../itens/ItemIcone';
 
-export function CartaDesafio({ carta, jogadores, children }: { carta: HotGame; jogadores: Jogador[]; children?: ReactNode }) {
-  const texto = (t: string) => preencherTags(t, jogadores, carta.papeis);
-  const ganham = nomesQuePontuam(jogadores, carta.papeis, carta.pontuam);
+export function CartaDesafio({ carta, jogadores, meuId, children }: { carta: HotGame; jogadores: Jogador[]; meuId?: string | null; children?: ReactNode }) {
+  const texto = (t: string) => preencherTags(t, jogadores, carta.papeis, carta.elenco);
+  // Para quem é o desafio: uma pessoa ("Indicado para Rachel"), o casal ou todos
+  const nome = (id: string) => (id === meuId ? 'você' : jogadores.find(j => j.id === id)?.nickname || 'alguém');
+  const alvo = carta.alvo;
+  const paraQuem = !alvo ? null
+    : alvo.tipo === 'pessoa' ? `Indicado para ${nome(alvo.ids[0])}`
+      : alvo.tipo === 'casal' ? `Indicado para o casal: ${alvo.ids.map(nome).join(' e ')}`
+        : 'Para todos';
+  const ganham = alvo && alvo.tipo !== 'grupo'
+    ? alvo.ids.map(nome).join(', ')
+    : nomesQuePontuam(jogadores, carta.papeis, carta.pontuam, carta.elenco);
   // Brinquedos e lugares que o desafio usa (brinquedos primeiro)
   const todosItens = useItensJogo(carta.itens_ids);
   const usados = todosItens
@@ -27,6 +36,11 @@ export function CartaDesafio({ carta, jogadores, children }: { carta: HotGame; j
           </View>
           <Text style={styles.pontos}>+{carta.pontos ?? 0} pts</Text>
         </View>
+        {!!paraQuem && (
+          <View style={styles.paraQuem}>
+            <Text style={styles.paraQuemTexto} numberOfLines={2}>🎯 {paraQuem}</Text>
+          </View>
+        )}
         <Text style={styles.titulo}>{texto(carta.titulo)}</Text>
         <Text style={styles.descricao}>{texto(carta.descricao)}</Text>
         {!!ganham && <Text style={styles.ganham}>Ganha os pontos: {ganham}</Text>}
@@ -68,6 +82,11 @@ const styles = StyleSheet.create({
   nivel: { color: '#9A8A92', fontSize: 13, fontWeight: 'bold', letterSpacing: 2 },
   pontos: { color: '#FF2E79', fontSize: 17, fontWeight: 'bold' },
   titulo: { color: '#fff', fontSize: 22, fontWeight: 'bold', marginBottom: 8 },
+  paraQuem: {
+    alignSelf: 'flex-start', marginBottom: 10, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12,
+    backgroundColor: 'rgba(255, 46, 121, 0.14)', borderWidth: 1, borderColor: 'rgba(255, 46, 121, 0.55)',
+  },
+  paraQuemTexto: { color: '#FFB3CF', fontSize: 13.5, fontWeight: 'bold' },
   descricao: { color: '#C8B8C0', fontSize: 16, lineHeight: 23, flexGrow: 1 },
   ganham: { color: '#FF2E79', fontSize: 14, fontWeight: 'bold', marginTop: 12 },
   itens: { color: '#9A8A92', fontSize: 12, marginTop: 10 },

@@ -37,7 +37,7 @@ export default function Midias() {
   useFocusEffect(useCallback(() => { carregar(); }, [carregar]));
 
   // Troca [P1], [P2]... do título pelos nomes da sala
-  const tituloDe = (m: Midia) => (jogadores.length ? preencherTags(m.titulo, jogadores, m.papeis) : m.titulo);
+  const tituloDe = (m: Midia) => (jogadores.length ? preencherTags(m.titulo, jogadores, m.papeis, m.elenco) : m.titulo);
 
   if (carregando && midias.length === 0) {
     return <View style={styles.center}><ActivityIndicator size="large" color="#e91e63" /></View>;

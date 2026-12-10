@@ -30,6 +30,10 @@ export interface Sala {
   iniciada_em: string | null;
   vencedor: number | null;
   cartas: any[] | null;
+  /** Local de cada jogador (localizacao-desafios.sql): mesmo número = mesmo lugar */
+  locais?: Record<string, number> | null;
+  /** Só em Casais: [Casal 1, Casal 2] */
+  pares?: string[][] | null;
 }
 
 const rpc = async (nome: string, args?: Record<string, unknown>): Promise<any> => {
@@ -139,4 +143,4 @@ export const ConviteService = {
 
   observarConvite: (id: string, aoMudar: () => void) => observar('convites_partida', id, aoMudar),
   observarSala: (id: string, aoMudar: () => void) => observar('sex_rooms', id, aoMudar),
-};
+};

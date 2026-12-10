@@ -1,6 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { rotuloGenero } from '../../app/game/Avatar';
-import { AvatarNeon, CartaoNeon, ROSA_NEON } from '../neon';
+import { AvatarNeon, CartaoNeon } from '../neon';
+import { corDoJogador } from './corJogador';
+import { LinhaLocal, type Localizacao } from './LinhaLocal';
 
 export interface Parceiro {
   id: string;
@@ -11,19 +13,29 @@ export interface Parceiro {
   pontos: number;
   /** É quem está usando o app: mostra "(você)" */
   souEu?: boolean;
+  /** Quem criou a partida: borda amarela */
+  dono?: boolean;
+  /** Junto de quem está ou se está à distância */
+  local?: Localizacao | null;
 }
 
 const capitalizar = (t?: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
 
-/** Cartão "JOGANDO COM": os demais jogadores da partida (abaixo do dono), cada um com os pontos. */
+/**
+ * "JOGANDO COM": os demais jogadores (abaixo do meu perfil), cada um no seu cartão com os pontos.
+ * Borda: amarela para quem criou a partida, azul para homem, rosa para mulher.
+ */
 export function CardParceiro({ parceiros }: { parceiros: Parceiro[] }) {
   if (!parceiros.length) return null;
   return (
-    <CartaoNeon style={styles.card}>
+    <View style={styles.area}>
       <Text style={styles.rotulo}>JOGANDO COM</Text>
-      {parceiros.map((p, i) => (
-        <View key={p.id} style={[styles.linha, i > 0 && styles.divisor]}>
-          <AvatarNeon uri={p.avatarUrl} genero={p.genero} tamanho={52} />
+      {parceiros.map(p => {
+        const cor = corDoJogador(!!p.dono, p.genero);
+        return (
+        <CartaoNeon key={p.id} dourado={p.dono} brilho={cor} style={styles.card}>
+          <View style={styles.linha}>
+          <AvatarNeon uri={p.avatarUrl} genero={p.genero} tamanho={52} corAnel={cor} />
           <View style={styles.info}>
             <Text style={styles.nome} numberOfLines={1}>
               {p.nome || 'Parceiro'}{p.souEu && <Text style={styles.voce}>  (você)</Text>}
@@ -31,25 +43,28 @@ export function CardParceiro({ parceiros }: { parceiros: Parceiro[] }) {
             <Text style={styles.detalhe}>
               {[rotuloGenero(p.genero), capitalizar(p.orientacao)].filter(Boolean).join(' • ')}
             </Text>
+            <LinhaLocal local={p.local} />
           </View>
-          <Text style={styles.pontos}>{p.pontos} pts</Text>
-        </View>
-      ))}
-    </CartaoNeon>
+          <Text style={[styles.pontos, { color: cor, textShadowColor: `${cor}88` }]}>{p.pontos} pts</Text>
+          </View>
+        </CartaoNeon>
+        );
+      })}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { marginTop: 14, padding: 16 },
-  rotulo: { color: '#9A8A92', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, marginBottom: 12 },
+  area: { marginTop: 18, gap: 12 },
+  card: { padding: 14 },
+  rotulo: { color: '#9A8A92', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, marginLeft: 4 },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  divisor: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.08)' },
   info: { flex: 1, minWidth: 0 },
   nome: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
   voce: { color: '#B9A9B1', fontSize: 13, fontWeight: '500' },
   detalhe: { color: '#B9A9B1', fontSize: 14, marginTop: 3 },
   pontos: {
-    color: ROSA_NEON, fontSize: 20, fontWeight: 'bold',
-    textShadowColor: 'rgba(255, 46, 121, 0.5)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 8,
+    fontSize: 20, fontWeight: 'bold',
+    textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 8,
   },
 });
